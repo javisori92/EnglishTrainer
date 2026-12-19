@@ -481,6 +481,52 @@ body.keyboard-open .tabbar{ display:none; }
 @media (prefers-reduced-motion: reduce){
   *{animation-duration:.001ms !important; transition-duration:.001ms !important;}
 }
+/* Guided study: one starting action, quiet progress, and a stable answer bar. */
+.today-hero{position:relative;overflow:hidden;padding:22px;border-radius:26px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 12%,transparent);margin:7px 0 16px}
+.today-hero-main{max-width:38ch;position:relative;z-index:1}
+.today-overline,.path-overline{font-size:12px;letter-spacing:.095em;text-transform:uppercase;font-weight:800;color:var(--accent);margin-bottom:7px}
+.today-hero h1{font-size:clamp(25px,6.6vw,36px);line-height:1.04;letter-spacing:-.04em;margin:0 0 10px}
+.today-hero p{color:var(--text-secondary);margin:0 0 15px;line-height:1.4}
+.today-icon{position:absolute;right:9px;top:10px;width:62px;height:62px;display:grid;place-items:center;opacity:.24;color:var(--accent);transform:rotate(-11deg)}
+.today-icon svg{width:53px;height:53px}
+.today-hero .btn{width:100%;margin-bottom:0;box-shadow:0 3px 0 color-mix(in srgb,var(--accent) 60%,#121825)}
+.today-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.today-meta strong{font-size:16px}
+.today-secondary{display:grid;gap:8px;margin:12px 0}
+.today-secondary .btn{margin-bottom:0}
+.path-intro{margin:4px 0 16px;color:var(--text-secondary);line-height:1.45}
+.path-block{margin:20px 0}
+.path-block h2{margin:0 0 10px;font-size:21px;letter-spacing:-.025em}
+.path-unit{border-left:2px solid var(--separator);padding-left:12px;margin:0 0 15px}
+.path-unit h3{margin:0 0 7px;color:var(--text-secondary);font-size:13px;font-weight:700}
+.path-topic .badge{white-space:nowrap;flex-shrink:0}
+.path-topic .lr-main{overflow-wrap:anywhere}
+.path-topic .lr-title,.path-topic .lr-sub,.list-row span.lr-main>span{display:block}
+.path-tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.path-tools .btn{flex:1;min-width:145px;margin-bottom:0}
+.study-words{padding:4px 14px}
+.study-word{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+.study-word+.study-word{border-top:1px solid var(--separator)}
+.study-word div{overflow-wrap:anywhere}
+.lesson-progress{margin:0 0 13px}
+.lesson-progress .progress-track{margin-bottom:0;height:9px;border-radius:999px}
+.lesson-progress .session-meta{margin-bottom:7px}
+.lesson-check:not([disabled]){box-shadow:0 3px 0 color-mix(in srgb,var(--accent) 65%,#121825)}
+.lesson-check[disabled]{opacity:.55}
+.lesson-feedback{padding:11px 13px;margin:0 0 13px;border-left:3px solid var(--accent);border-radius:8px;background:var(--accent-soft);line-height:1.45;overflow-wrap:anywhere}
+.lesson-feedback strong{display:block;margin:0 0 3px}
+.lesson-options-detail{margin:8px 0 12px}
+.lesson-options-detail summary{font-weight:700;color:var(--text-secondary);cursor:pointer;padding:7px 0}
+.lesson-meta-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+[data-nav][aria-current="page"]{font-weight:750}
+@media(max-width:899px){
+ body.study-runner .runner-actions{position:sticky;bottom:calc(var(--tabbar-h) + var(--safe-b) + 1px);z-index:11;margin-left:-5px;margin-right:-5px;padding:8px 5px 10px;background:var(--bg);background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--separator)}
+ body.study-runner.keyboard-open .runner-actions{position:static}
+ .tab-item{min-height:var(--tabbar-h)}
+ .today-hero{padding:19px}
+}
+@media(max-width:355px){.path-topic .lr-sub{font-size:11px}.path-topic .badge{font-size:10px}.path-topic{gap:6px}}
+@media(prefers-reduced-motion:reduce){.progress-fill,.topic-bar-fill,.tabbar,.btn{transition:none!important}}
 </style>
 </head>
 <body>
@@ -490,14 +536,14 @@ body.keyboard-open .tabbar{ display:none; }
     <div id="main-col">
       <div class="topbar" id="topbar">
         <div class="topbar-title">
-          <div class="large-title" id="topbar-title-text">Inicio</div>
+          <div class="large-title" id="topbar-title-text">Hoy</div>
         </div>
         <div class="topbar-actions" id="topbar-actions"></div>
       </div>
       <div id="content"></div>
     </div>
   </div>
-  <div class="tabbar" id="tabbar"></div>
+  <div class="tabbar" id="tabbar" role="navigation" aria-label="Secciones principales"></div>
 </div>
 <div id="modal-host"></div>
 <div id="toast-host"></div>
@@ -509,6 +555,7 @@ body.keyboard-open .tabbar{ display:none; }
 /* ======================= ICONS ======================= */
 const ICONS = {
   undo: '<path d="M9 7 4.5 11.5 9 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -4)"/>',
+  chart: '<path d="M4 20h16M6 17v-4h3v4m2 0V9h3v8m2 0V4h3v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
   home: '<path d="M4 11.5 12 4l8 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   book: '<path d="M4 5.5C4 4.7 4.7 4 5.5 4H12v16H5.5A1.5 1.5 0 0 1 4 18.5v-13Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H12v16h6.5a1.5 1.5 0 0 0 1.5-1.5v-13Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   dumbbell: '<path d="M6.5 8.5v7M4 10v4M17.5 8.5v7M20 10v4M8 12h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -1093,14 +1140,22 @@ function unitValues(u, us){
   return us.answers.slice();
 }
 function unitHasAnswers(u, us){ return unitValues(u, us).some(isAnswered); }
-function unitAutoCheck(u){
-  if(ASSIGN_KINDS.includes(u.kind)) return u.items.length===1;
-  return ['multiple_choice','true_false'].includes(u.kind);
-}
 function isAnswered(v){ if(Array.isArray(v)) return v.length>0; return v!==null && v!==undefined && v!==''; }
-function canCheckItem(u, us, i){
-  if(u.kind!=='reorder') return true;
-  return us.answers[i].length === us.reorderBanks[i].length;
+function canCheckItem(u,us,i){
+  if(u.kind==='reorder') return us.answers[i].length===us.reorderBanks[i].length;
+  const answer=us.answers[i];
+  return typeof answer==='string'?Boolean(normalizeStr(answer)):isAnswered(answer);
+}
+function canCheckBoard(us){return us.placed.length>0&&us.placed.every(i=>i!==null);}
+function studyProgress(done,total,label){
+  const n=Math.max(1,total), at=Math.max(0,Math.min(done,n));
+  return '<div class="progress-track" role="progressbar" aria-label="'+escapeHtml(label)+'" aria-valuemin="0" aria-valuemax="'+n+'" aria-valuenow="'+at+'"><div class="progress-fill" style="width:'+Math.round(at/n*100)+'%"></div></div>';
+}
+function lessonHeader(done,total,label,endAction){
+  return '<div class="lesson-progress"><div class="session-meta"><span class="footnote"><strong>'+escapeHtml(label)+'</strong>'+(endAction==='exam-finish-early'?'':' · '+Math.min(done,total)+' / '+total)+'</span><button class="text-action-btn danger" data-action="'+endAction+'">'+icon('close',15)+' Terminar</button></div>'+studyProgress(done,total,label)+'</div>';
+}
+function lessonCheck(enabled,action){
+  return '<button class="btn btn-primary lesson-check" data-action="'+action+'" '+(enabled?'':'disabled')+'>Comprobar</button>';
 }
 // Resuelve qué bloque/pregunta tocan mostrar ahora mismo, en práctica o en examen.
 function currentRunnerCtx(mode){
@@ -1113,23 +1168,22 @@ function currentRunnerCtx(mode){
 }
 /* ======================= APP STATE / ROUTER ======================= */
 const TABS = [
-  {id:'home', label:'Inicio', icon:'home'},
-  {id:'study', label:'Estudio', icon:'book'},
+  {id:'home', label:'Hoy', icon:'home'},
+  {id:'study', label:'Temario', icon:'book'},
   {id:'exam', label:'Examen', icon:'exam'},
-  {id:'vocab', label:'Vocabulario', icon:'vocab'},
-  {id:'content', label:'Contenido', icon:'content'}
+  {id:'progress', label:'Progreso', icon:'chart'}
 ];
-const DESKTOP_ITEMS = [
-  {id:'home', label:'Inicio', icon:'home'},
-  {id:'study', label:'Estudio', icon:'book'},
-  {id:'exam', label:'Examen', icon:'exam'},
-  {id:'vocab', label:'Vocabulario', icon:'vocab'},
-  {id:'content', label:'Gestionar Contenido', icon:'content'},
-  {id:'settings', label:'Ajustes', icon:'settings'}
-];
+const DESKTOP_ITEMS = TABS.concat([{id:'more',label:'Menú',icon:'more'}]);
+function activeNav(id){
+  if(state.screen==='practice') return id===state.practiceOrigin;
+  if(state.screen==='vocab') return id==='study';
+  if(['settings','content'].includes(state.screen)) return id==='more';
+  return state.screen===id;
+}
 
 let state = {
   screen: 'home',
+  practiceOrigin:'home',
   studyTopicId: null,
   studyCategory: 'all',
   contentTab: 'topics',
@@ -1178,30 +1232,33 @@ function applyTheme(){
 function renderTabbar(){
   const bar = document.getElementById('tabbar');
   bar.innerHTML = TABS.map(t=>{
-    const active = state.screen===t.id;
-    return '<button class="tab-item '+(active?'active':'')+'" data-nav="'+t.id+'">'+icon(t.icon,24)+'<span>'+t.label+'</span></button>';
+    const active = activeNav(t.id);
+    return '<button class="tab-item '+(active?'active':'')+'" data-nav="'+t.id+'"'+(active?' aria-current="page"':'')+'>'+icon(t.icon,24)+'<span>'+t.label+'</span></button>';
   }).join('');
 }
 function renderSidebar(){
   const side = document.getElementById('sidebar');
   side.innerHTML = '<div class="side-brand"><div style="width:34px;height:34px;border-radius:9px;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;">EN</div><div class="title3">English Trainer</div></div>' +
-    DESKTOP_ITEMS.map(t=>'<button class="side-item '+(state.screen===t.id?'active':'')+'" data-nav="'+t.id+'">'+icon(t.icon,20)+'<span>'+t.label+'</span></button>').join('');
+    DESKTOP_ITEMS.map(t=>'<button class="side-item '+(activeNav(t.id)?'active':'')+'" data-nav="'+t.id+'"'+(activeNav(t.id)?' aria-current="page"':'')+'>'+icon(t.icon,20)+'<span>'+t.label+'</span></button>').join('');
 }
 function screenTitle(){
-  const map = {home:'Inicio', practice:'Práctica', exam:'Examen', study:'Estudio', vocab:'Vocabulario', content:'Contenido', settings:'Ajustes'};
+  const map = {home:'Hoy', practice:'Práctica', exam:'Examen', study:'Temario', progress:'Progreso', more:'Menú', vocab:'Vocabulario', content:'Contenido', settings:'Ajustes'};
   return map[state.screen] || '';
 }
 function renderTopbarActions(){
   const el = document.getElementById('topbar-actions');
-  let html = '';
-  if(state.screen==='home'){
-    html += '<button class="icon-btn" data-nav="settings">'+icon('settings',18)+'</button>';
-  }
-  el.innerHTML = html;
+  el.innerHTML = state.screen==='more'
+    ? '<button class="icon-btn" data-nav="home" aria-label="Volver a Hoy" title="Volver a Hoy">'+icon('close',18)+'</button>'
+    : '<button class="icon-btn" data-nav="more" aria-label="Abrir menú" title="Abrir menú">'+icon('more',20)+'</button>';
+}
+function renderMore(){
+  const rows=[['content','Gestionar contenido','Temas, ejercicios, vocabulario y logros','content'],['settings','Ajustes y copias','Apariencia, sonido, descarga y restauración','settings']];
+  return '<p class="path-intro">Gestiona tu material y tus datos.</p><div class="list">'+rows.map(([id,label,desc,ico])=>'<button class="list-row" data-nav="'+id+'">'+icon(ico,22)+'<span class="lr-main"><span class="lr-title">'+label+'</span><span class="lr-sub">'+desc+'</span></span><span class="chev">'+icon('chevright',18)+'</span></button>').join('')+'</div>';
 }
 
 function render(){
   applyTheme();
+  document.body.classList.toggle('study-runner',state.screen==='practice'&&!!(state.practice||state.vocabPractice)||state.screen==='exam'&&!!state.exam);
   document.getElementById('topbar-title-text').textContent = screenTitle();
   renderTopbarActions();
   renderTabbar();
@@ -1214,6 +1271,8 @@ function render(){
       case 'study': html = state.studyTopicId ? renderStudyTopic() : renderStudyList(); break;
       case 'practice': html = renderPractice(); break;
       case 'exam': html = renderExam(); break;
+      case 'progress': html = renderProgress(); break;
+      case 'more': html = renderMore(); break;
       case 'vocab': html = renderVocab(); break;
       case 'content': html = renderContent(); break;
       case 'settings': html = renderSettings(); break;
@@ -1238,45 +1297,45 @@ function emptyCourseCard(){
 }
 function renderHome(){
   if(homeIsEmpty()) return emptyCourseCard();
-  const hasContent = DATA.topics.length>0 && DATA.exercises.length>0;
-  const s = DATA.streak;
-  const streakNow = currentStreakValue();
-  const days = last7Days();
-  const dots = days.map(d=>'<div class="streak-dot '+(s.activeDates.includes(d)?'on':'')+'"></div>').join('');
-  let html = '';
-
-  html += '<div class="streak-card"><div class="streak-top"><div class="streak-flame">🔥</div><div><div class="streak-num">'+streakNow+' día'+(streakNow===1?'':'s')+'</div><div class="streak-sub">Racha actual · récord '+s.longest+'</div></div></div><div class="streak-dots">'+dots+'</div></div>';
-
-  const goal = DATA.settings.dailyGoal||15;
-  const todayCount = DATA.dailyProgress.date===todayStr() ? DATA.dailyProgress.count : 0;
-  const goalPct = Math.min(100, Math.round(todayCount/goal*100));
-  const goalDone = todayCount>=goal;
-  const shownCount = Math.min(todayCount, goal);   // nunca se muestra más que el objetivo
-  const pendEx = pendingBreakdown(DATA.exercises);
-  const pendVoc = pendingBreakdown(DATA.vocabulary);
-  const hasPendEx = pendEx.fresh+pendEx.review>0;
-  const hasPendVoc = pendVoc.fresh+pendVoc.review>0;
-  const hasAnyItems = DATA.exercises.length+DATA.vocabulary.length>0;
-  html += '<div class="card">'+
-    '<div class="row-between" style="align-items:flex-start; gap:12px;"><span style="font-weight:700;">📅 Hoy</span>'+
-      '<div class="goal-mini"><span class="goal-mini-label">Objetivo Diario</span>'+
-        '<div class="goal-mini-bar"><div class="topic-bar-track" role="progressbar" aria-label="Objetivo Diario" aria-valuemin="0" aria-valuemax="'+goal+'" aria-valuenow="'+shownCount+'"><div class="topic-bar-fill" style="width:'+goalPct+'%; background:'+(goalDone?'var(--success)':'var(--accent)')+';"></div></div>'+
-        '<span class="goal-mini-count">'+shownCount+'/'+goal+(goalDone?' ✅':'')+'</span></div></div>'+
-    '</div>'+
-    (goalDone?'<div class="goal-done-banner" role="status">¡Objetivo cumplido hoy! 🎉</div>':'');
-  if(hasPendEx || hasPendVoc){
-    html += '<div style="border-top:1px solid var(--separator); margin-top:12px; padding-top:12px;">'+
-      '<div class="footnote" style="font-weight:700; text-transform:uppercase; letter-spacing:.03em; margin-bottom:8px;">Pendiente</div>'+
-      (hasPendEx?'<div class="row-between" style="margin-bottom:4px;"><span>Preguntas</span><span class="footnote">'+pendingText(pendEx)+'</span></div>':'')+
-      (hasPendVoc?'<div class="row-between" style="margin-bottom:4px;"><span>Palabras</span><span class="footnote">'+pendingText(pendVoc)+'</span></div>':'')+
-      '<div class="btn-block-row" style="margin-top:10px;">'+
-        (hasPendEx?'<button class="btn btn-secondary" data-action="review-due-exercises" style="flex:1;">Repasar ejercicios</button>':'')+
-        (hasPendVoc?'<button class="btn btn-secondary" data-action="review-due-vocab" style="flex:1;">Repasar vocabulario</button>':'')+
-      '</div></div>';
-  } else if(hasAnyItems){
-    html += '<div class="footnote" style="margin-top:12px;">✓ Todo al día: no tienes nada pendiente</div>';
+  const eq=pendingBreakdown(DATA.exercises), wq=pendingBreakdown(DATA.vocabulary);
+  const n=eq.fresh+eq.review, w=wq.fresh+wq.review;
+  const hasWordChoices=vocabCanRun();
+  const next=nextStudyTopic();
+  const ready=n||(w&&hasWordChoices);
+  let title,desc,action;
+  if(n){
+    title=eq.review?'Tu repaso de hoy':'Tu siguiente práctica';
+    desc=pendingText(eq)+(w&&hasWordChoices?' · Después, '+w+' '+(w===1?'palabra pendiente':'palabras pendientes'):'');
+    action='<button class="btn btn-primary" data-action="review-due-exercises">'+(eq.review?'Repasar ':'Practicar ')+n+' '+(n===1?'pregunta':'preguntas')+'</button>';
+  }else if(w&&hasWordChoices){
+    title='Vocabulario pendiente'; desc=pendingText(wq);
+    action='<button class="btn btn-primary" data-action="review-due-vocab">Repasar '+w+' '+(w===1?'palabra':'palabras')+'</button>';
+  }else if(next){
+    title=(DATA.exercises.length||hasWordChoices)?'Todo al día':'Tu temario te espera';
+    desc='Sigue a tu ritmo con '+escapeHtml(next.name)+'.';
+    action='<button class="btn btn-primary" data-study-topic="'+escapeHtml(next.id)+'">Abrir tema</button>';
+  }else{
+    title='Todo al día'; desc=w&&!hasWordChoices?'Añade otra traducción distinta para desbloquear la práctica de vocabulario.':'No tienes nada pendiente. Puedes volver a consultar tus palabras.';
+    action='<button class="btn btn-primary" data-nav="vocab">Ver vocabulario</button>';
   }
-  html += '</div>';
+  const goal=Math.max(1,Number(DATA.settings.dailyGoal)||15);
+  const todayCount=DATA.dailyProgress.date===todayStr()?DATA.dailyProgress.count:0;
+  let html='<section class="today-hero"><div class="today-icon" aria-hidden="true">'+icon('book',47)+'</div><div class="today-hero-main"><div class="today-overline">Tu plan de estudio</div><h1>'+title+'</h1><p>'+desc+'</p></div>'+action+'</section>';
+  html+='<div class="card"><div class="today-meta"><strong>Objetivo diario</strong><span class="footnote">'+todayCount+' / '+goal+'</span></div>'+
+    studyProgress(todayCount,goal,'Objetivo diario')+(todayCount>=goal?'<p class="footnote goal-done-banner">¡Objetivo cumplido!</p>':'')+'</div>';
+  if(ready&&n&&w&&hasWordChoices) html+='<div class="today-secondary"><button class="btn btn-secondary" data-action="review-due-vocab">Repasar vocabulario · '+w+'</button></div>';
+  if(ready&&next){
+    const place=topicPlacement(next);
+    html+='<div class="section-label">Tu temario</div><div class="list"><button class="list-row path-topic" data-study-topic="'+escapeHtml(next.id)+'">'+icon('book',20)+'<span class="lr-main"><span class="lr-title">'+escapeHtml(next.name)+'</span><span class="lr-sub">'+escapeHtml([place.block,place.unit].filter(Boolean).join(' · ')||'Abrir tema')+'</span></span><span class="chev">'+icon('chevright',16)+'</span></button></div>';
+  }
+  return html;
+}
+
+function renderProgress(){
+  const streakNow=currentStreakValue(),s=DATA.streak;
+  const fmt=new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'numeric',month:'short'});
+  const dates=last7Days().map(day=>'<div class="streak-dot '+(s.activeDates.includes(day)?'on':'')+'" role="listitem" aria-label="'+fmt.format(new Date(day+'T12:00:00'))+(s.activeDates.includes(day)?': estudiado':': sin actividad')+'"></div>').join('');
+  let html='<div class="streak-card"><div class="streak-top"><div class="streak-flame" aria-hidden="true">🔥</div><div><div class="streak-num">'+streakNow+' '+(streakNow===1?'día':'días')+'</div><div class="streak-sub">Racha actual · récord '+s.longest+'</div></div></div><div class="streak-dots" role="list" aria-label="Últimos siete días">'+dates+'</div></div>';
 
   html += '<div class="stat-grid">'+
     '<div class="stat-card"><div class="stat-num">'+DATA.totalStats.totalAnswered+'</div><div class="stat-label">Ejercicios respondidos</div></div>'+
@@ -1285,8 +1344,10 @@ function renderHome(){
     '<div class="stat-card"><div class="stat-num">'+DATA.totalStats.bestCorrectStreak+'</div><div class="stat-label">Mejor racha de aciertos</div></div>'+
   '</div>';
 
-  if(hasContent){
-    html += '<button class="btn btn-primary" data-action="practice-global" style="margin-bottom:6px;">'+icon('dumbbell',18)+' Continuar practicando</button>';
+  const exams=DATA.examHistory.filter(e=>e&&Number.isFinite(e.date)).slice().sort((a,b)=>b.date-a.date);
+  if(exams.length){
+    html+='<div class="section-label">Últimos exámenes</div><div class="card">'+exams.slice(0,5).map(e=>
+      '<div class="topic-bar-row row-between"><span>'+escapeHtml(new Date(e.date).toLocaleDateString('es-ES'))+'</span><strong>'+escapeHtml(e.score)+' / '+escapeHtml(e.total)+'</strong></div>').join('')+'</div>';
   }
 
   const unlocked = DATA.achievements.filter(a=>DATA.unlockedAchievementIds.includes(a.id));
@@ -1312,36 +1373,53 @@ function renderHome(){
     html += '</div>';
   }
 
-  if(!hasContent){
-    html += emptyCourseCard();
-  }
-
+  if(!DATA.totalStats.totalAnswered&&!exams.length) html += '<p class="footnote">Tus resultados aparecerán al terminar la primera práctica o examen.</p>';
   return html;
 }
 
 /* ======================= STUDY ======================= */
+function topicPlacement(t){
+  const read=s=>typeof s==='string'?s.trim():'';
+  return {block:read(t.courseBlock), unit:read(t.courseUnit)};
+}
+function curriculumGroups(topics){
+  const groups=new Map();
+  for(const t of topics){
+    const {block,unit}=topicPlacement(t);
+    if(!groups.has(block)) groups.set(block,new Map());
+    const units=groups.get(block);
+    if(!units.has(unit)) units.set(unit,[]);
+    units.get(unit).push(t);
+  }
+  const order=(a,b)=>a===''?1:b===''?-1:a.localeCompare(b,'es',{numeric:true});
+  return Array.from(groups.entries()).sort(([a],[b])=>order(a,b)).map(([block,units])=>({block,units:Array.from(units.entries()).sort(([a],[b])=>order(a,b))}));
+}
+function topicWords(id){return DATA.vocabulary.filter(v=>v.topicId===id);}
+function topicLearningState(t){
+  const items=DATA.exercises.filter(x=>x.topicId===t.id).concat(topicWords(t.id));
+  if(!items.length||items.every(x=>!getProgress(x.id).attempts)) return {label:'Por empezar',css:'badge-gray'};
+  if(items.some(isDue)) return {label:'Toca repasar',css:'badge-orange'};
+  return {label:'Al día',css:'badge-green'};
+}
+function nextStudyTopic(){
+  const all=curriculumGroups(DATA.topics).flatMap(b=>b.units.flatMap(([,topics])=>topics));
+  return all.find(t=>topicLearningState(t).label==='Por empezar')||all[0]||null;
+}
 function renderStudyList(){
-  if(DATA.topics.length===0){
-    return '<div class="empty-state"><div class="es-icon">📘</div><h3 class="title3">Aún no hay temas</h3><p>Crea tu primer tema en Gestionar Contenido para empezar a estudiar gramática y vocabulario.</p><button class="btn btn-primary" data-nav="content" style="width:auto; padding-left:24px; padding-right:24px;">'+icon('plus',18)+' Crear tema</button></div>';
-  }
-  const cat = state.studyCategory;
-  const topics = DATA.topics.filter(t=> cat==='all' || topicCategory(t)===cat);
-  const units = buildUnits({category:cat});
-  let html = '<div class="chip-row">' + [['all','Todo'],['grammar','Gramática'],['vocabulary','Vocabulario']].map(([id,l])=>'<button class="chip '+(cat===id?'active':'')+'" data-scat="'+id+'">'+l+'</button>').join('') + '</div>';
-  if(units.length){
-    html += '<button class="btn btn-primary" data-action="practice-global" style="margin-bottom:14px;">'+icon('dumbbell',18)+' Práctica global'+(cat!=='all'?' · '+categoryLabel(cat):'')+'</button>';
-    const kinds = Array.from(new Set(units.map(u=>u.kind)));
-    html += '<div class="section-label" style="margin-top:2px;">Práctica global por tipo de ejercicio</div><div class="chip-row">' + kinds.map(k=>'<button class="chip" data-practice-kind="'+k+'">'+typeLabel(k)+'</button>').join('') + '</div>';
-  }
+  const cat=state.studyCategory, topics=DATA.topics.filter(t=>cat==='all'||topicCategory(t)===cat);
+  const units=buildUnits({category:cat});
+  let html='<p class="path-intro">Abre un tema para ver sus apuntes, ejercicios y palabras.</p><div class="path-tools">'+
+    '<button class="btn btn-secondary" data-nav="vocab">'+icon('vocab',18)+' Todo el vocabulario</button></div>'+
+    '<div class="chip-row">'+[['all','Todo'],['grammar','Gramática'],['vocabulary','Vocabulario']].map(([id,l])=>'<button class="chip '+(cat===id?'active':'')+'" data-scat="'+id+'" aria-pressed="'+(cat===id)+'">'+l+'</button>').join('')+'</div>';
   if(!topics.length){
-    return html + '<div class="empty-state"><p>No hay temas en esta categoría.</p></div>';
+    return html+'<div class="empty-state"><p>'+(DATA.topics.length?'No hay temas en esta categoría.':'Aún no hay temas. Puedes crear uno o importar tu material.')+'</p><button class="btn btn-secondary" data-nav="content">Gestionar contenido</button></div>';
   }
-  html += '<div class="list">' + topics.map(t=>{
-    const a = topicAccuracy(t.id);
-    const bl = DATA.blocks.filter(b=>b.topicId===t.id).length;
-    const q = DATA.exercises.filter(e=>e.topicId===t.id).length;
-    return '<button class="list-row" data-study-topic="'+t.id+'"><div class="lr-main"><div class="lr-title">'+escapeHtml(t.name)+'</div><div class="lr-sub">'+categoryLabel(topicCategory(t))+' · '+bl+' ejercicio'+(bl===1?'':'s')+' · '+q+' pregunta'+(q===1?'':'s')+'</div></div><span class="badge '+accBadgeClass(a.pct)+'">'+(a.pct===null?'Nuevo':a.pct+'%')+'</span><span class="chev">'+icon('chevright',18)+'</span></button>';
-  }).join('') + '</div>';
+  html+=curriculumGroups(topics).map(({block,units:group})=>'<section class="path-block"><h2>'+escapeHtml(block||'Temas sin bloque')+'</h2>'+group.map(([unit,items])=>
+    '<div class="path-unit">'+(unit?'<h3>'+escapeHtml(unit)+'</h3>':'')+'<div class="list">'+items.map(t=>{
+      const st=topicLearningState(t), q=DATA.exercises.filter(e=>e.topicId===t.id).length, w=topicWords(t.id).length;
+      return '<button class="list-row path-topic" data-study-topic="'+escapeHtml(t.id)+'"><span class="lr-main"><span class="lr-title">'+escapeHtml(t.name)+'</span><span class="lr-sub">'+categoryLabel(topicCategory(t))+(q?' · '+q+' '+(q===1?'pregunta':'preguntas'):'')+(w?' · '+w+' '+(w===1?'palabra':'palabras'):'')+'</span></span><span class="badge '+st.css+'">'+st.label+'</span><span class="chev">'+icon('chevright',16)+'</span></button>';
+    }).join('')+'</div></div>').join('')+'</section>').join('');
+  if(units.length) html+='<details class="lesson-options-detail"><summary>Otros modos de práctica</summary><button class="btn btn-secondary" data-action="practice-global">Práctica global</button><div class="chip-row">'+Array.from(new Set(units.map(u=>u.kind))).map(k=>'<button class="chip" data-practice-kind="'+k+'">'+typeLabel(k)+'</button>').join('')+'</div></details>';
   return html;
 }
 function renderStudyTopic(){
@@ -1351,19 +1429,26 @@ function renderStudyTopic(){
   const qCount = DATA.exercises.filter(e=>e.topicId===t.id).length;
   let html = '<button class="back-btn" data-action="study-back">'+icon('chevleft',26)+'<span>Temas</span></button>';
   html += '<div class="title1" style="margin-bottom:4px;">'+escapeHtml(t.name)+'</div>';
-  html += '<div class="footnote" style="margin-bottom:12px;">'+categoryLabel(topicCategory(t))+'</div>';
+  const placement=topicPlacement(t);
+  html += '<div class="footnote" style="margin-bottom:12px;">'+escapeHtml([placement.block,placement.unit,categoryLabel(topicCategory(t))].filter(Boolean).join(' · '))+'</div>';
   if(t.grammarNotes){
+    html += '<div class="section-label">Apuntes</div>';
     html += '<div class="card body-text">'+mdLite(t.grammarNotes)+'</div>';
   } else {
     html += '<div class="card footnote">Aún no hay apuntes para este tema. Añádelos desde Gestionar Contenido.</div>';
   }
-  if(blocks.length){
+  if(qCount){
     html += '<button class="btn btn-primary" data-practice-topic="'+t.id+'">'+icon('dumbbell',18)+' Practicar este tema ('+qCount+' preguntas)</button>';
     html += '<div class="section-label">Ejercicios del tema</div><div class="list">' + blocks.map(b=>{
       const a = blockAccuracy(b);
       const n = itemsOfBlock(b).length;
       return '<button class="list-row" data-practice-block="'+b.id+'"><div class="lr-main"><div class="lr-title">'+escapeHtml(blockTitle(b))+'</div><div class="lr-sub">'+typeLabel(b.kind)+' · '+n+' pregunta'+(n===1?'':'s')+'</div></div><span class="badge '+accBadgeClass(a.pct)+'">'+(a.pct===null?'Nuevo':a.pct+'%')+'</span><span class="chev">'+icon('chevright',18)+'</span></button>';
     }).join('') + '</div>';
+  }
+  const words=topicWords(t.id);
+  if(words.length){
+    html+='<div class="section-label">Vocabulario de este tema</div><div class="card study-words">'+words.map(v=>'<div class="study-word"><div><strong>'+escapeHtml(v.term)+'</strong><div class="footnote">'+escapeHtml(v.translationEs)+'</div></div>'+speakBtnHtml(v.term)+'</div>').join('')+'</div>'+
+      (vocabCanRun()?'<button class="btn btn-secondary" data-vocab-topic="'+escapeHtml(t.id)+'">Practicar estas palabras</button>':'');
   }
   return html;
 }
@@ -1433,17 +1518,19 @@ function buildVocabChips(current, allVocab){
   }
   return shuffleArray([correct].concat(distractors));
 }
-function startVocabPractice(category,dueOnly=false){
-  if(new Set(DATA.vocabulary.map(v=>normalizeStr(v.translationEs)).filter(Boolean)).size < 2){
+function vocabCanRun(){return new Set(DATA.vocabulary.map(v=>normalizeStr(v.translationEs)).filter(Boolean)).size>=2;}
+function startVocabPractice(category,dueOnly=false,topicId=null){
+  if(!vocabCanRun()){
     showToast('⚠️','Añade al menos dos traducciones distintas para practicar vocabulario',''); return false;
   }
-  const pool=DATA.vocabulary.filter(v=>(category==='all'||v.category===category)&&(!dueOnly||isDue(v))&&normalizeStr(v.translationEs));
+  const pool=DATA.vocabulary.filter(v=>(category==='all'||v.category===category)&&(!dueOnly||isDue(v))&&(!topicId||v.topicId===topicId)&&normalizeStr(v.translationEs));
   if(!pool.length){ showToast('ℹ️',dueOnly?'No quedan palabras pendientes':'No hay vocabulario para practicar',''); return false; }
+  if(state.screen!=='practice') state.practiceOrigin=state.screen==='study'||state.screen==='vocab'?'study':'home';
   state.practice=null; state.practiceResult=null; state.vocabPracticeResult=null;
   const first = pickWeighted(pool, exerciseWeight);
   state.screen = 'practice';
   state.vocabPractice = {
-    pool:pool, category:category, dueOnly:dueOnly, current:first, seenIds:new Set([first.id]), allCovered:false,
+    pool:pool, category:category, dueOnly:dueOnly, topicId, passStart:0, current:first, seenIds:new Set([first.id]), allCovered:false,
     chips:buildVocabChips(first, DATA.vocabulary), selected:null, checked:false, lastCorrect:false,
     sessionCorrect:0, sessionTotal:0, sessionCurrentStreak:0, sessionBestStreak:0, startTime:Date.now()
   };
@@ -1453,7 +1540,7 @@ function startVocabPractice(category,dueOnly=false){
 function renderVocabPracticeScreen(){
   const ctx = state.vocabPractice, v = ctx.current;
   let html = '<div class="exercise-wrap">';
-  html += '<div class="session-meta"><span class="footnote">Sesión: '+ctx.sessionCorrect+'/'+ctx.sessionTotal+' correctas</span><button class="text-action-btn danger" data-action="vocab-practice-stop">'+icon('close',15)+' Terminar</button></div>';
+  html+=lessonHeader(ctx.sessionTotal-ctx.passStart,ctx.pool.length,'Vocabulario','vocab-practice-stop');
   html += '<div class="exercise-card">';
   html += '<div class="ex-topic-tag">'+escapeHtml(v.category||'')+'</div>';
   html += '<div class="row-between" style="align-items:flex-start; gap:8px; margin-top:6px;"><div class="ex-title">'+escapeHtml(v.term)+'</div>'+speakBtnHtml(v.term)+'</div>';
@@ -1468,12 +1555,13 @@ function renderVocabPracticeScreen(){
     return '<button type="button" class="'+c+'" data-vocab-choice="'+escapeHtml(opt)+'" '+(ctx.checked?'disabled':'')+'>'+escapeHtml(opt)+'</button>';
   }).join('') + '</div>';
   if(ctx.checked){
+    if(!ctx.lastCorrect) html+=lessonFeedback(v.descriptionEs||v.description,v.translationEs,1);
     html += '<div class="feedback-box '+(ctx.lastCorrect?'ok':'bad')+'" style="margin-top:14px;">'+icon(ctx.lastCorrect?'check':'close',20)+'<div class="fb-text"><div class="fb-title">'+(ctx.lastCorrect?'¡Correcto!':'No es correcto')+'</div></div></div>';
     if(v.description) html += '<div class="vocab-def" style="margin-top:10px;">'+escapeHtml(v.description)+'</div>';
     if(v.example) html += '<div class="vocab-example">"'+escapeHtml(v.example)+'"</div>';
   }
   html += '</div></div>';
-  const actions = ctx.checked ? '<button class="btn btn-primary" data-action="vocab-next">Siguiente</button>' : '';
+  const actions=ctx.checked?'<button class="btn btn-primary" data-action="vocab-next">Siguiente</button>':lessonCheck(ctx.selected!==null,'vocab-check');
   html += '<div class="runner-actions">'+actions+'</div>';
   return html;
 }
@@ -1482,7 +1570,7 @@ function renderVocabCovered(){
   let html = '<div class="exercise-wrap">';
   html += '<div class="session-meta"><span class="footnote">Sesión: '+ctx.sessionCorrect+'/'+ctx.sessionTotal+' correctas</span><button class="text-action-btn danger" data-action="vocab-practice-stop">'+icon('close',15)+' Terminar</button></div>';
   html += '<div class="empty-state"><div class="es-icon">🎉</div><h3 class="title3">Ya has repasado todo el vocabulario</h3><p>Has practicado las '+ctx.pool.length+' palabras disponibles'+(ctx.category!=='all'?' de «'+escapeHtml(ctx.category)+'»':'')+'. ¿Qué quieres hacer?</p></div>';
-  const remaining=!ctx.dueOnly||DATA.vocabulary.some(v=>(ctx.category==='all'||v.category===ctx.category)&&isDue(v));
+  const remaining=!ctx.dueOnly||DATA.vocabulary.some(v=>(ctx.category==='all'||v.category===ctx.category)&&(!ctx.topicId||v.topicId===ctx.topicId)&&isDue(v));
   if(remaining) html += '<button class="btn btn-primary" data-action="vocab-continue">'+icon('dumbbell',18)+(ctx.dueOnly?' Repasar lo que queda':' Seguir practicando')+'</button>';
   html += '<button class="btn btn-secondary" style="margin-top:10px;" data-action="vocab-finish-session">Finalizar sesión</button>';
   html += '</div>';
@@ -1509,7 +1597,7 @@ function renderVocabPracticeSummary(){
 }
 function selectVocabChip(opt){
   const ctx = state.vocabPractice;
-  if(ctx.checked) return;
+  if(ctx.checked||ctx.selected===null) return;
   const v = ctx.current;
   const isCorrect = normalizeStr(opt)===normalizeStr(v.translationEs);
   ctx.selected = opt; ctx.checked = true; ctx.lastCorrect = isCorrect;
@@ -1534,6 +1622,7 @@ function continueVocabRound(){
   const ctx = state.vocabPractice;
   if(!ctx) return;
   ctx.seenIds = new Set();
+  ctx.passStart = ctx.sessionTotal;
   ctx.allCovered = false;
   const others = ctx.pool.length>1 ? ctx.pool.filter(x=>x.id!==ctx.current.id) : ctx.pool;
   const next = pickWeighted(others, exerciseWeight);
@@ -1546,7 +1635,7 @@ function finishVocabPracticeSession(){
   const ctx = state.vocabPractice;
   if(!ctx){ setScreen('home'); return; }
   state.vocabPracticeResult = {
-    category: ctx.category, dueOnly: ctx.dueOnly,
+    category: ctx.category, dueOnly: ctx.dueOnly, topicId:ctx.topicId,
     sessionCorrect: ctx.sessionCorrect, sessionTotal: ctx.sessionTotal, errors: ctx.sessionTotal-ctx.sessionCorrect,
     accuracy: ctx.sessionTotal>0 ? Math.round(ctx.sessionCorrect/ctx.sessionTotal*100) : 0,
     bestStreak: ctx.sessionBestStreak, durationMs: Date.now()-ctx.startTime
@@ -1621,7 +1710,7 @@ function renderExamResult(){
     html += missed.map(d=>{
       const ex = d.ex; const t = topicById(ex.topicId);
       const ctxLine = (d.block && d.block.title) ? '<div class="footnote" style="margin-bottom:4px;">'+escapeHtml(d.block.title)+'</div>' : '';
-      return '<div class="card"><div class="footnote" style="margin-bottom:4px;">'+escapeHtml(t?t.name:'')+' · '+typeLabel(ex.type)+'</div>'+ctxLine+'<div class="body-text" style="font-weight:600; margin-bottom:6px;">'+escapeHtml(ex.prompt)+'</div><div class="footnote">Tu respuesta: <span style="color:var(--danger); font-weight:600;">'+escapeHtml(d.userAnswerLabel)+'</span></div><div class="footnote">Correcta: <span style="color:var(--success); font-weight:600;">'+escapeHtml(d.correctText)+'</span></div>'+((d.block && d.block.explanation)?'<div class="footnote" style="margin-top:6px;">'+escapeHtml(d.block.explanation)+'</div>':'')+'</div>';
+      return '<div class="card"><div class="footnote" style="margin-bottom:4px;">'+escapeHtml(t?t.name:'')+' · '+typeLabel(ex.type)+'</div>'+ctxLine+'<div class="body-text" style="font-weight:600; margin-bottom:6px;">'+escapeHtml(ex.prompt||'Ordena la frase')+'</div>'+((ex.explanation||d.block?.explanation)?lessonFeedback(ex.explanation||d.block.explanation,'',1):'')+'<div class="footnote">Tu respuesta: <span style="color:var(--danger); font-weight:600;">'+escapeHtml(d.userAnswerLabel)+'</span></div><div class="footnote">Correcta: <span style="color:var(--success); font-weight:600;">'+escapeHtml(d.correctText)+'</span></div>'+'</div>';
     }).join('');
   }
 
@@ -1664,7 +1753,7 @@ const SPEAK_SPACER = '<span class="speak-spacer" aria-hidden="true"></span>';
 function solutionSpeakBtnHtml(text){
   return '<button type="button" class="speak-btn" data-speak="'+escapeHtml(speakText(text))+'" aria-label="Escuchar la solución completa" title="Escuchar la solución completa">'+icon('speaker',16)+'</button>';
 }
-function speakBtnHtml(text){ return '<button type="button" class="speak-btn" data-speak="'+escapeHtml(speakText(text))+'">'+icon('speaker',16)+'</button>'; }
+function speakBtnHtml(text){ return '<button type="button" class="speak-btn" aria-label="Escuchar" data-speak="'+escapeHtml(speakText(text))+'">'+icon('speaker',16)+'</button>'; }
 
 function renderExerciseRunner(mode){
   const rc = currentRunnerCtx(mode);
@@ -1673,11 +1762,10 @@ function renderExerciseRunner(mode){
 
   let html = '<div class="exercise-wrap">';
   if(mode==='exam'){
-    const pct = Math.round((ctx.index/ctx.flat.length)*100);
-    html += '<div class="session-meta"><span class="footnote">Pregunta '+(ctx.index+1)+' de '+ctx.flat.length+'</span><button class="text-action-btn danger" data-action="exam-finish-early">'+icon('close',15)+' Terminar</button></div>';
-    html += '<div class="progress-track"><div class="progress-fill" style="width:'+pct+'%;"></div></div>';
+    const done=ctx.index+1, total=ctx.flat.length;
+    html+=lessonHeader(done,total,'Pantalla '+(ctx.index+1)+' de '+total,'exam-finish-early');
   } else {
-    html += '<div class="session-meta"><span class="footnote">Sesión: '+ctx.sessionCorrect+'/'+ctx.sessionTotal+' correctas</span><button class="text-action-btn danger" data-action="practice-stop">'+icon('close',15)+' Terminar</button></div>';
+    html+=lessonHeader(ctx.sessionTotal-ctx.passStart,ctx.size,'Práctica','practice-stop');
   }
 
   if(showResult) html += renderUnitResultCard(u, us);
@@ -1691,12 +1779,12 @@ function renderExerciseRunner(mode){
   } else if(mode==='practice'){
     if(isAssign){
       if(!us.checked){
-        if(!unitAutoCheck(u)) actions = '<button class="btn btn-primary" data-action="practice-check">Comprobar</button>';
+        actions=lessonCheck(canCheckBoard(us),'practice-check');
       } else {
         actions = '<button class="btn btn-primary" data-action="practice-next">Siguiente</button>';
       }
     } else if(!us.itemChecked[itemIdx]){
-      if(!unitAutoCheck(u) && canCheckItem(u,us,itemIdx)) actions = '<button class="btn btn-primary" data-action="practice-check">Comprobar</button>';
+      actions=lessonCheck(canCheckItem(u,us,itemIdx),'practice-check');
     } else if(u.items.length===1){
       actions = '<button class="btn btn-primary" data-action="practice-next">Siguiente</button>';
     } else {
@@ -1713,6 +1801,13 @@ function renderExerciseRunner(mode){
   return html;
 }
 
+function lessonFeedback(explanation,solution,count){
+  const why=typeof explanation==='string'?explanation.trim():'';
+  if(!why&&!solution&&!count) return '';
+  return '<aside class="lesson-feedback" role="status">'+
+    (why?'<strong>Por qué</strong>'+mdLite(why):'<strong>'+(count===1?'Respuesta esperada':'Respuestas que conviene repasar')+'</strong>')+
+    (solution?'<div>'+(why?'Respuesta: ':'')+escapeHtml(solution)+'</div>':'')+'</aside>';
+}
 function renderAssignCard(u, us, mode){
   const t = topicById(u.topicId), b = u.block;
   const checked = mode==='practice' && us.checked;
@@ -1722,11 +1817,12 @@ function renderAssignCard(u, us, mode){
   if(b.title){
     html += '<div class="row-between" style="align-items:flex-start; gap:8px; margin-bottom:6px;"><div class="ex-title">'+escapeHtml(b.title)+'</div>'+speakBtnHtml(b.title)+'</div>';
   }
+  if(checked&&us.results.some(x=>!x)) html+=lessonFeedback(b.explanation,u.items.filter((_,i)=>!us.results[i]).map(correctLabel).join(' · '),us.results.filter(x=>!x).length);
   html += renderAssignBoard(u, us, checked);
   if(checked){
     const ok = us.results.filter(Boolean).length, n = us.results.length;
     const all = ok===n;
-    html += '<div class="feedback-box '+(all?'ok':'bad')+'">'+icon(all?'check':'close',20)+'<div class="fb-text"><div class="fb-title">'+(n>1?ok+' de '+n+' correctas':(all?'¡Correcto!':'No es correcto'))+'</div>'+(b.explanation?escapeHtml(b.explanation):'')+'</div>'+(all ? solutionSpeakBtnHtml(boardSolutionText(u)) : '')+'</div>';
+    html += '<div class="feedback-box '+(all?'ok':'bad')+'">'+icon(all?'check':'close',20)+'<div class="fb-text"><div class="fb-title">'+(n>1?ok+' de '+n+' correctas':(all?'¡Correcto!':'No es correcto'))+'</div>'+(all&&b.explanation?escapeHtml(b.explanation):'')+'</div>'+(all ? solutionSpeakBtnHtml(boardSolutionText(u)) : '')+'</div>';
   }
   html += '</div>';
   return html;
@@ -1741,6 +1837,7 @@ function renderListItemCard(u, us, i, mode){
   if(b.title){
     html += '<div class="row-between" style="align-items:flex-start; gap:8px; margin-bottom:6px;"><div class="ex-title">'+escapeHtml(b.title)+'</div>'+speakBtnHtml(b.title)+'</div>';
   }
+  if(checked&&!us.results[i]) html+=lessonFeedback(ex.explanation||b.explanation,ex.type==='fill_blank'?solutionSentence(ex,null):correctLabel(ex),1);
   html += renderSingleItem(u.kind, ex, us, i, checked, mode==='practice');
   if(checked){
     const ok = us.results[i];
@@ -1774,7 +1871,6 @@ function renderSingleItem(kind, ex, us, i, checked, canSpeak){
     const m = kind==='fill_blank' ? ex.prompt.match(/_{2,}/) : null;
     if(m){ body = num + escapeHtml(ex.prompt.slice(0,m.index)) + inp('') + escapeHtml(ex.prompt.slice(m.index+m[0].length)); }
     else { body = num + escapeHtml(ex.prompt) + inp('block-input'); }
-    if(checked && answered && !us.results[i]) body += '<div class="unit-correct">✓ '+escapeHtml(correctLabel(ex))+'</div>';
   } else if(kind==='true_false'){
     body = num + escapeHtml(ex.prompt) + '<div class="tf-row">' + [true,false].map(v=>{
       let c = 'tf-btn';
@@ -1796,7 +1892,7 @@ function renderSingleItem(kind, ex, us, i, checked, canSpeak){
   // Antes se reserva su hueco para que el enunciado no se mueva al aparecer. En el examen no hay audio.
   let audio = '';
   if(canSpeak){
-    const sentence = (checked && us.results[i]) ? solutionSentence(ex, us.answers[i]) : '';
+    const sentence=checked?solutionSentence(ex,us.results[i]?us.answers[i]:null):'';
     audio = sentence ? solutionSpeakBtnHtml(sentence) : SPEAK_SPACER;
   }
   return '<div class="unit-head"><div class="unit-prompt ex-question">'+body+'</div>'+audio+'</div>';
@@ -1812,7 +1908,6 @@ function renderReorderItem(ex, us, i, checked){
   if(!checked){
     html += '<div class="reorder-bank">' + bank.map((w,bi)=> usedSet.has(bi) ? '' : '<button type="button" class="reorder-chip" data-reorder-add="'+i+':'+bi+'">'+escapeHtml(w)+'</button>').join('') + '</div>';
   }
-  if(checked && !us.results[i]) html += '<div class="unit-correct">✓ '+escapeHtml(ex.correctOrder.join(' '))+'</div>';
   return html;
 }
 
@@ -2179,6 +2274,7 @@ function openTopicModal(id){
   const body =
     '<div class="field"><label>Categoría</label><div class="segmented" id="m-topic-category"><button type="button" data-topiccat="grammar" class="'+(cat==='grammar'?'active':'')+'">Gramática</button><button type="button" data-topiccat="vocabulary" class="'+(cat==='vocabulary'?'active':'')+'">Vocabulario</button></div></div>' +
     '<div class="field"><label>Nombre del tema</label><input type="text" class="input" id="m-topic-name" placeholder="Presente Simple" value="'+(t?escapeHtml(t.name):'')+'"></div>' +
+    '<div class="btn-block-row"><div class="field" style="flex:1;min-width:0"><label for="m-topic-block">Bloque (opcional)</label><input id="m-topic-block" type="text" class="input" placeholder="Bloque 2" value="'+escapeHtml(t?topicPlacement(t).block:'')+'"></div><div class="field" style="flex:1;min-width:0"><label for="m-topic-unit">Unidad (opcional)</label><input id="m-topic-unit" type="text" class="input" placeholder="Unidad 5" value="'+escapeHtml(t?topicPlacement(t).unit:'')+'"></div></div>' +
     '<div class="field"><label>Apuntes de gramática (opcional)</label><textarea class="textarea" id="m-topic-notes" placeholder="Explica la regla, ejemplos, usa **negrita** o líneas con - para listas...">'+(t?escapeHtml(t.grammarNotes||''):'')+'</textarea></div>';
   const footer = '<button class="btn btn-primary" data-action="save-topic" data-id="'+(t?t.id:'')+'">Guardar</button>';
   openModal(header, body, footer);
@@ -2284,7 +2380,7 @@ function openBlockModal(id){
   body += '<div class="field"><label>Preguntas</label><textarea class="textarea code-area" id="m-blk-items" aria-describedby="m-blk-format m-blk-count" spellcheck="false" autocapitalize="off" placeholder="'+escapeHtml(KIND_FORMAT[kind].ph)+'">'+escapeHtml(serializeItems(kind, items))+'</textarea><div class="hint-text" id="m-blk-format">'+escapeHtml(KIND_FORMAT[kind].hint)+'</div><div class="hint-text" id="m-blk-count" style="font-weight:700;"></div></div>';
   body += '<div class="field" id="m-blk-extra-field" style="'+(kind==='word_bank'?'':'display:none;')+'"><label>Palabras extra del banco (distractores, opcional)</label><input type="text" class="input" id="m-blk-extra" value="'+escapeHtml(((b&&b.extraWords)||[]).join(', '))+'" placeholder="motherboard, cable"></div>';
   body += '<div class="field"><label>Pista (opcional)</label><input type="text" class="input" id="m-blk-hint" value="'+escapeHtml(b?b.hint||'':'')+'" placeholder="Consejo para resolver el ejercicio"></div>';
-  body += '<div class="field"><label>Explicación (se muestra al comprobar)</label><textarea class="textarea" id="m-blk-explanation" placeholder="Por qué son correctas estas respuestas...">'+escapeHtml(b?b.explanation||'':'')+'</textarea></div>';
+  body += '<div class="field"><label>Explicación (se muestra al corregir)</label><textarea class="textarea" id="m-blk-explanation" placeholder="Por qué son correctas estas respuestas...">'+escapeHtml(b?b.explanation||'':'')+'</textarea></div>';
   const footer = '<button class="btn btn-primary" data-action="save-block" data-id="'+(b?b.id:'')+'">Guardar</button>';
   openModal(header, body, footer);
   const kindSel = document.getElementById('m-blk-kind'), ta = document.getElementById('m-blk-items');
@@ -2310,6 +2406,7 @@ function openVocabModal(id){
     body += '<div class="category-chip-picker" id="voc-category-chips">' + categories.map(c=>'<button type="button" class="chip" data-fillcategory="'+escapeHtml(c)+'">'+escapeHtml(c)+'</button>').join('') + '</div>';
   }
   body += '<div class="hint-text">Elige una categoría existente tocando un chip o escribe una nueva.</div></div>';
+  body += '<div class="field"><label for="m-voc-topic">Tema del temario (opcional)</label><select class="select" id="m-voc-topic"><option value="">Sin asociar</option>'+DATA.topics.map(t=>'<option value="'+escapeHtml(t.id)+'" '+(v?.topicId===t.id?'selected':'')+'>'+escapeHtml(t.name)+'</option>').join('')+'</select></div>';
   body += '<div class="field"><label>Descripción (inglés)</label><textarea class="textarea" id="m-voc-def" placeholder="A wearable electronic device worn on the wrist">'+(v?escapeHtml(v.description||v.definitionEn||''):'')+'</textarea></div>';
   body += '<div class="field"><label>Traducción de la descripción (español)</label><textarea class="textarea" id="m-voc-def-es" placeholder="Un dispositivo electrónico que se lleva en la muñeca">'+(v?escapeHtml(v.descriptionEs||''):'')+'</textarea></div>';
   body += '<div class="field"><label>Ejemplo (opcional)</label><input type="text" class="input" id="m-voc-ex" value="'+(v?escapeHtml(v.example||''):'')+'" placeholder="I check the time on my smartwatch."></div>';
@@ -2385,7 +2482,8 @@ function afterRender(){
   document.querySelectorAll('[data-ctopic]').forEach(c=>{ c.onclick=()=>{ state.contentFilterTopic = c.getAttribute('data-ctopic'); render(); }; });
 
   // study
-  document.querySelectorAll('[data-study-topic]').forEach(r=>{ r.onclick=()=>{ state.studyTopicId = r.getAttribute('data-study-topic'); render(); }; });
+  document.querySelectorAll('[data-study-topic]').forEach(r=>{ r.onclick=()=>{ state.studyTopicId = r.getAttribute('data-study-topic'); if(state.screen!=='study') doSetScreen('study'); else { render(); window.scrollTo(0,0); } }; });
+  document.querySelectorAll('[data-vocab-topic]').forEach(btn=>{btn.onclick=()=>startVocabPractice('all',false,btn.dataset.vocabTopic);});
   const back = document.querySelector('[data-action="study-back"]'); if(back) back.onclick=()=>{ state.studyTopicId=null; render(); };
   document.querySelectorAll('[data-scat]').forEach(c=>{ c.onclick=()=>{ state.studyCategory = c.getAttribute('data-scat'); render(); }; });
   document.querySelectorAll('[data-practice-topic]').forEach(btn=>{ btn.onclick=()=>{ startPracticeSession({topicId:btn.getAttribute('data-practice-topic')}); }; });
@@ -2496,8 +2594,10 @@ function wireModalActions(){
     const id = saveTopicBtn.getAttribute('data-id');
     const catBtn = document.querySelector('[data-topiccat].active');
     const category = catBtn ? catBtn.getAttribute('data-topiccat') : 'grammar';
-    if(id){ const t=topicById(id); t.name=name; t.grammarNotes=notes; t.category=category; }
-    else { DATA.topics.push({id:uid(), name, grammarNotes:notes, category, createdAt:Date.now()}); }
+    const courseBlock=document.getElementById('m-topic-block').value.trim(), courseUnit=document.getElementById('m-topic-unit').value.trim();
+    const payload={name,grammarNotes:notes,category,courseBlock,courseUnit};
+    if(id){ Object.assign(topicById(id),payload); }
+    else { DATA.topics.push({id:uid(),createdAt:Date.now(),...payload}); }
     save(); closeModal(); render();
     showToast('✅', id?'Tema actualizado':'Tema creado','');
   };
@@ -2556,7 +2656,7 @@ function wireModalActions(){
     const phonetic = document.getElementById('m-voc-phonetic').value.trim();
     const example = document.getElementById('m-voc-ex').value.trim();
     const id = saveVocBtn.getAttribute('data-id');
-    const payload = {term, translationEs, phonetic, category, description, descriptionEs, example};
+    const payload = {term, translationEs, phonetic, category, description, descriptionEs, example,topicId:document.getElementById('m-voc-topic').value||null};
     if(id){ const v=DATA.vocabulary.find(x=>x.id===id); Object.assign(v, payload); }
     else { DATA.vocabulary.push(Object.assign({id:uid(), createdAt:Date.now()}, payload)); }
     save(); closeModal(); render();
@@ -2649,11 +2749,12 @@ function startPractice(filter){
   filter = normFilter(filter);
   const units = buildUnits(filter);
   if(!units.length){ showToast('ℹ️',filter.dueOnly?'No quedan preguntas pendientes':'No hay ejercicios para esta selección',''); return false; }
+  if(state.screen!=='practice') state.practiceOrigin=['study','exam','home'].includes(state.screen)?state.screen:'study';
   state.screen='practice'; state.practiceResult=null; state.vocabPractice=null; state.vocabPracticeResult=null;
   state.exam=null; state.examResult=null;
   const first = pickWeighted(units, unitWeight);
   state.practice = {
-    pool:units, filter:filter, current:first, us:newUnitState(first),
+    pool:units, filter:filter, passStart:0, size:units.reduce((n,u)=>n+u.items.length,0),current:first, us:newUnitState(first),
     seenIds:new Set([first.key]), allCovered:false,
     sessionCorrect:0, sessionTotal:0, sessionCurrentStreak:0, sessionBestStreak:0,
     startTime:Date.now()
@@ -2670,7 +2771,7 @@ function startPracticeSession(filter){
 function wireRunnerEvents(){
   if(state.screen==='practice' && state.vocabPracticeResult){
     const again = document.querySelector('[data-action="vocab-summary-again"]');
-    if(again) again.onclick = ()=>{ const r=state.vocabPracticeResult; startVocabPractice(r.category, r.dueOnly); };
+    if(again) again.onclick = ()=>{ const r=state.vocabPracticeResult; startVocabPractice(r.category, r.dueOnly,r.topicId); };
     const home = document.querySelector('[data-action="vocab-summary-home"]');
     if(home) home.onclick = ()=> setScreen('home');
     return;
@@ -2679,13 +2780,14 @@ function wireRunnerEvents(){
     const stop = document.querySelector('[data-action="vocab-practice-stop"]');
     if(stop) stop.onclick = ()=>{ showConfirm('¿Seguro que quieres terminar?', 'Sí', true, 'No').then(ok=>{ if(ok) finishVocabPracticeSession(); }); };
     if(state.vocabPractice.allCovered){
-      const cont = document.querySelector('[data-action="vocab-continue"]'); if(cont) cont.onclick = ()=> state.vocabPractice.dueOnly ? startVocabPractice(state.vocabPractice.category,true) : continueVocabRound();
+      const cont = document.querySelector('[data-action="vocab-continue"]'); if(cont) cont.onclick = ()=> state.vocabPractice.dueOnly ? startVocabPractice(state.vocabPractice.category,true,state.vocabPractice.topicId) : continueVocabRound();
       const fin = document.querySelector('[data-action="vocab-finish-session"]'); if(fin) fin.onclick = ()=> finishVocabPracticeSession();
       return;
     }
     document.querySelectorAll('[data-vocab-choice]').forEach(btn=>{
-      btn.onclick = ()=> selectVocabChip(btn.getAttribute('data-vocab-choice'));
+      btn.onclick=()=>{ const ctx=state.vocabPractice; if(ctx.checked) return; ctx.selected=btn.getAttribute('data-vocab-choice'); render(); };
     });
+    const check=document.querySelector('[data-action="vocab-check"]'); if(check) check.onclick=()=>selectVocabChip(state.vocabPractice.selected);
     const nextBtn = document.querySelector('[data-action="vocab-next"]'); if(nextBtn) nextBtn.onclick = ()=> advanceVocabWord();
     return;
   }
@@ -2719,13 +2821,7 @@ function wireRunnerEvents(){
   const rc = currentRunnerCtx(mode);
   const ctx = rc.ctx, u = rc.u, us = rc.us, itemIdx = rc.itemIdx, isAssign = rc.isAssign;
   const itemLocked = mode==='practice' && (isAssign ? us.checked : us.itemChecked[itemIdx]);
-  const changed = ()=>{
-    if(mode==='practice'){
-      if(isAssign){ if(!us.checked && unitAutoCheck(u) && unitHasAnswers(u, us)){ checkPracticeUnit(); return; } }
-      else if(!us.itemChecked[itemIdx] && unitAutoCheck(u) && isAnswered(us.answers[itemIdx])){ checkCurrentItem(); return; }
-    }
-    render();
-  };
+  const changed=()=>render();
 
   document.querySelectorAll('[data-mc]').forEach(btn=>{
     btn.onclick = ()=>{
@@ -2772,12 +2868,12 @@ function wireRunnerEvents(){
   inputs.forEach(inp=>{
     const i = Number(inp.getAttribute('data-unit-input'));
     resizeInlineInput(inp);
-    inp.oninput = ()=>{ us.answers[i] = inp.value; resizeInlineInput(inp); };
+    inp.oninput = ()=>{ us.answers[i]=inp.value; resizeInlineInput(inp); const check=document.querySelector('[data-action="practice-check"]'); if(check) check.disabled=!canCheckItem(u,us,i); };
     inp.onkeydown = (e)=>{
       if(e.key!=='Enter') return;
       e.preventDefault();
       inp.blur();
-      if(mode==='practice' && !us.itemChecked[i]) checkCurrentItem();
+      if(mode==='practice'&&!us.itemChecked[i]&&canCheckItem(u,us,i)) checkCurrentItem();
     };
     setupKeyboardScroll(inp);
   });
@@ -2801,7 +2897,7 @@ function wireRunnerEvents(){
 // Corrige el tablero completo (emparejar / banco de palabras): todas sus casillas a la vez.
 function checkPracticeUnit(){
   const ctx = state.practice, u = ctx.current, us = ctx.us;
-  if(us.checked) return;
+  if(us.checked||!canCheckBoard(us)) return;
   const vals = unitValues(u, us);
   us.results = u.items.map((ex,i)=>evalItem(ex, vals[i]));
   us.checked = true;
@@ -2820,7 +2916,7 @@ function checkPracticeUnit(){
 function checkCurrentItem(){
   const ctx = state.practice, u = ctx.current, us = ctx.us;
   const i = us.itemIndex;
-  if(us.itemChecked[i]) return;
+  if(us.itemChecked[i]||!canCheckItem(u,us,i)) return;
   const ok = evalItem(u.items[i], us.answers[i]);
   us.itemChecked[i] = true;
   us.results[i] = ok;
@@ -2852,6 +2948,7 @@ function nextPracticeUnit(){
 function continuePracticeRound(){
   const ctx = state.practice;
   if(!ctx) return;
+  ctx.passStart=ctx.sessionTotal;
   ctx.seenIds = new Set();
   ctx.allCovered = false;
   const others = ctx.pool.length>1 ? ctx.pool.filter(u=>u.key!==ctx.current.key) : ctx.pool;
@@ -3056,7 +3153,8 @@ function mergeIncoming(d, inc){
     const key=normalizeStr(v.term)+'|'+normalizeStr(v.translationEs);
     const same=vocIds.has(v.id)?d.vocabulary.find(x=>x.id===v.id):terms.get(key);
     if(same){ rep.skippedWords++; wordMap.set(v.id,same.id); return; }
-    d.vocabulary.push(Object.assign({},v)); vocIds.add(v.id); terms.set(key,v); wordMap.set(v.id,v.id); rep.words++;
+    const newWord={...v,topicId:topicMap[v.topicId]||(topicIds.has(v.topicId)?v.topicId:null)};
+    d.vocabulary.push(newWord); vocIds.add(v.id); terms.set(key,newWord); wordMap.set(v.id,v.id); rep.words++;
   });
   inc.achievements.forEach(a=>{
     if(achIds.has(a.id)) return;
