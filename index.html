@@ -440,10 +440,6 @@ body.keyboard-open .tabbar{ display:none; }
 #toast-host .toast.has-action{pointer-events:auto;}
 .toast .t-action{margin-left:6px; background:var(--accent-soft); color:var(--accent); border:none; border-radius:10px; padding:8px 14px; font-weight:700; font-size:14px; flex:0 0 auto;}
 .overlay.stacked{z-index:70;}
-.cloud-dot{display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--text-secondary); margin-right:8px; flex:0 0 auto;}
-.cloud-dot.synced{background:var(--success);}
-.cloud-dot.init, .cloud-dot.syncing, .cloud-dot.pending{background:var(--accent);}
-.cloud-dot.offline, .cloud-dot.conflict, .cloud-dot.denied, .cloud-dot.error{background:var(--danger);}
 @keyframes toast-in{from{transform:translateY(-14px); opacity:0;} to{transform:translateY(0); opacity:1;}}
 
 /* Achievements */
@@ -677,20 +673,30 @@ function loadData(){
   }
 }
 let saveTimer=null;
-function save(){
-  cloudNoteChange();
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(()=>{
-    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
-  }, 120);
+function flushSave(){
+  if(saveTimer!==null){ clearTimeout(saveTimer); saveTimer=null; }
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }
+  catch(e){ return false; }
+  return true;
 }
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{
+    if(!flushSave()) showToast('⚠️','No se han guardado los cambios','Descarga una copia JSON en Ajustes antes de cerrar.');
+  },120);
+}
+function saveBeforeLeaving(){ if(saveTimer!==null) flushSave(); }
+window.addEventListener('pagehide',saveBeforeLeaving);
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden') saveBeforeLeaving();
+});
 
 /* ======================= COPIA AUTOMÁTICA DE SEGURIDAD ======================= */
 // Antes de operaciones destructivas (importar, restablecer, restaurar, resolver conflictos) se guarda la
 // versión anterior aquí. Un solo nivel; nunca se sobrescribe con unos datos vacíos.
 const SAFETY_KEY = STORAGE_KEY+'_safety';
 function isPristine(d){
-  return !d.topics.length && !d.blocks.length && !d.exercises.length && !d.vocabulary.length &&
+  return !d.examHistory.length && !d.topics.length && !d.blocks.length && !d.exercises.length && !d.vocabulary.length &&
     !Object.keys(d.progress||{}).length && !(d.totalStats && d.totalStats.totalAnswered);
 }
 function saveSafetyBackup(reason, data){
@@ -703,254 +709,12 @@ function readSafetyBackup(){
 }
 function summarizeData(d){
   return {topics:d.topics.length, blocks:d.blocks.length, questions:d.exercises.length, words:d.vocabulary.length,
-          answered:(d.totalStats&&d.totalStats.totalAnswered)||0};
+          answered:(d.totalStats&&d.totalStats.totalAnswered)||0, exams:d.examHistory.length};
 }
 function summaryText(sm){
   return sm.topics+' tema'+(sm.topics===1?'':'s')+' · '+sm.questions+' pregunta'+(sm.questions===1?'':'s')+' · '+sm.words+' palabra'+(sm.words===1?'':'s');
 }
 
-/* ======================= SINCRONIZACIÓN EN LA NUBE ======================= */
-// Los datos se guardan SIEMPRE en este dispositivo. Si la página tiene acceso a la nube de tu cuenta
-// (capacidades db + user), además se copian allí: sirven de respaldo y se comparten entre dispositivos.
-// Si la nube no está disponible, la app funciona exactamente igual que sin ella.
-const SYNC_KEY = STORAGE_KEY+'_sync';
-const CLOUD_CHUNK = 60000;            // caracteres por documento (el límite de la nube es 256 KiB por documento)
-function loadSyncMeta(){
-  let m = null;
-  try{ m = JSON.parse(localStorage.getItem(SYNC_KEY)||'null'); }catch(e){}
-  m = Object.assign({rev:null, dirty:false, device:'', lastSync:0, enabled:true}, (m && typeof m==='object') ? m : {});
-  if(!m.device) m.device = 'd'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
-  return m;
-}
-let syncMeta = loadSyncMeta();           // rev = versión de la nube con la que estamos al día; dirty = hay cambios locales sin subir
-function persistSyncMeta(){ try{ localStorage.setItem(SYNC_KEY, JSON.stringify(syncMeta)); }catch(e){} }
-persistSyncMeta();
-let suppressDirty = false;
-const cloud = {state:'init', db:null, base:'', busy:false, again:false, timer:null, retry:null, retryMs:0, deferTimer:null, unsub:null, seq:0, err:''};
-
-function cloudNoteChange(){
-  if(suppressDirty) return;
-  cloud.seq++;
-  syncMeta.dirty = true; persistSyncMeta();
-  if(cloud.db && syncMeta.enabled){
-    cloudSetState('pending');
-    clearTimeout(cloud.timer); cloud.timer = setTimeout(()=>cloudSyncNow(), 2500);
-  }
-}
-function cloudStatusText(){
-  const rel = ()=>{
-    if(!syncMeta.lastSync) return '';
-    const m = Math.round((Date.now()-syncMeta.lastSync)/60000);
-    return m<1 ? ' · ahora mismo' : (m<60 ? ' · hace '+m+' min' : ' · hace '+Math.round(m/60)+' h');
-  };
-  switch(cloud.state){
-    case 'init': return 'Comprobando…';
-    case 'unavailable': return 'No disponible en este navegador';
-    case 'off': return 'Desactivada: los datos solo se guardan en este dispositivo';
-    case 'syncing': return 'Sincronizando…';
-    case 'pending': return 'Cambios pendientes de subir';
-    case 'synced': return 'Sincronizado'+rel();
-    case 'offline': return 'Sin conexión con la nube. Reintentando…';
-    case 'conflict': return 'Hay un conflicto por resolver';
-    case 'denied': return 'Sin permiso para usar la nube. Puedes volver a intentarlo.';
-    case 'error': return cloud.err || 'Error de sincronización';
-  }
-  return '';
-}
-function updateCloudStatusUI(){
-  const el = document.getElementById('cloud-status'); if(el) el.textContent = cloudStatusText();
-  const dot = document.getElementById('cloud-dot'); if(dot) dot.className = 'cloud-dot '+cloud.state;
-}
-function cloudSetState(st, err){
-  const prev = cloud.state;
-  cloud.state = st; cloud.err = err || '';
-  if(state.screen==='settings' && (prev==='init' || st==='init' || st==='unavailable' || st==='off' || prev==='off' || prev==='unavailable')) render();
-  else updateCloudStatusUI();
-}
-function cloudTeardown(){
-  if(cloud.unsub){ try{ cloud.unsub(); }catch(e){} cloud.unsub = null; }
-  clearTimeout(cloud.timer); clearTimeout(cloud.retry); clearTimeout(cloud.deferTimer);
-}
-function cloudDoc(name){ return cloud.db.doc(cloud.base+name); }
-async function cloudReadMeta(){
-  const snap = await cloudDoc('trainer_meta').get();
-  if(!snap.exists) return null;
-  const m = snap.data();
-  if(!m || typeof m.gen!=='string' || !Number.isInteger(m.chunks) || m.chunks<1 || typeof m.updatedAt!=='number') throw {code:'invalid_argument', message:'formato'};
-  return m;
-}
-async function cloudReadAll(meta){
-  const parts = await Promise.all(Array.from({length:meta.chunks}, (_,i)=>cloudDoc('trainer_'+meta.gen+'_'+i).get()));
-  let text = '';
-  for(const p of parts){
-    const d = p.exists ? p.data() : null;
-    if(!d || typeof d.text!=='string') throw {code:'unavailable', message:'incompleto'};      // otro dispositivo está escribiendo: se reintenta
-    text += d.text;
-  }
-  if(typeof meta.bytes==='number' && text.length!==meta.bytes) throw {code:'unavailable', message:'incoherente'};
-  let data;
-  try{ data = JSON.parse(text); }catch(e){ throw {code:'invalid_argument', message:'json'}; }
-  if(!data || typeof data!=='object' || Array.isArray(data)) throw {code:'invalid_argument', message:'json'};
-  return {meta:meta, data:data};
-}
-// Sube los datos como documentos nuevos (una "generación") y SOLO al final apunta el documento maestro a ellos,
-// así nadie puede leer una mezcla de versiones. Después borra la generación anterior.
-async function cloudWrite(prevMeta){
-  const seq = cloud.seq;
-  clearTimeout(saveTimer);                                       // lo que se sube debe estar ya guardado también en este dispositivo
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
-  const json = JSON.stringify(DATA);
-  const gen = Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  // Trozos de ~60.000 caracteres, sin cortar nunca un carácter "doble" (emoji) por la mitad: el servidor lo corrompería.
-  const parts = [];
-  for(let pos=0; pos<json.length; ){
-    let end = Math.min(pos+CLOUD_CHUNK, json.length);
-    if(end<json.length){ const c = json.charCodeAt(end-1); if(c>=0xD800 && c<=0xDBFF) end--; }
-    parts.push(json.slice(pos, end)); pos = end;
-  }
-  if(!parts.length) parts.push('');
-  const n = parts.length;
-  for(let i=0;i<n;i++) await cloudDoc('trainer_'+gen+'_'+i).set({gen:gen, i:i, text:parts[i]});
-  const updatedAt = Math.max(Date.now(), ((prevMeta && prevMeta.updatedAt) || 0)+1, (syncMeta.rev || 0)+1);
-  await cloudDoc('trainer_meta').set({v:1, gen:gen, chunks:n, bytes:json.length, updatedAt:updatedAt, device:syncMeta.device});
-  syncMeta.rev = updatedAt; syncMeta.lastSync = Date.now(); syncMeta.dirty = (cloud.seq!==seq); persistSyncMeta();
-  if(syncMeta.dirty) cloud.again = true;                       // hubo cambios mientras subía: otra vuelta
-  if(prevMeta && prevMeta.gen){
-    for(let i=0;i<(prevMeta.chunks||0);i++){ try{ await cloudDoc('trainer_'+prevMeta.gen+'_'+i).delete(); }catch(e){} }
-  }
-}
-function cloudBusyUI(){
-  return state.screen==='practice' || state.screen==='exam' || modalGuardBase!==null || !!document.getElementById('overlay') || !!document.getElementById('overlay-stacked');
-}
-function cloudApplyRemote(remote){
-  saveSafetyBackup('antes de traer los datos de la nube');
-  const keepTheme = DATA.settings && DATA.settings.theme;
-  suppressDirty = true;
-  try{
-    DATA = normalizeData(remote.data);
-    if(['auto','light','dark'].includes(keepTheme)) DATA.settings.theme = keepTheme;      // el tema visual es de cada dispositivo
-    clearTimeout(saveTimer);
-    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
-  } finally { suppressDirty = false; }
-  syncMeta.rev = remote.meta.updatedAt; syncMeta.dirty = false; syncMeta.lastSync = Date.now(); persistSyncMeta();
-  if(state.studyTopicId && !DATA.topics.some(t=>t.id===state.studyTopicId)) state.studyTopicId = null;
-  applyTheme(); render();
-  showToast('☁️','Datos actualizados desde la nube', summaryText(summarizeData(DATA)));
-}
-function cloudResolveConflict(remote){
-  return new Promise(resolve=>{
-    cloudSetState('conflict');
-    const rem = normalizeData(remote.data);
-    const lo = summarizeData(DATA), re = summarizeData(rem);
-    const when = new Date(remote.meta.updatedAt).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-    const box = 'background:var(--bg-secondary); border-radius:12px; padding:12px; margin-bottom:10px;';
-    const lbl = 'font-weight:700; text-transform:uppercase; letter-spacing:.03em;';
-    const body =
-      '<div class="body-text" style="margin-bottom:12px;">Los datos de este dispositivo y los de la nube son distintos. Elige cómo continuar: no se perderá nada sin que lo decidas.</div>'+
-      '<div style="'+box+'"><div class="footnote" style="'+lbl+'">Este dispositivo</div><div class="body-text">'+summaryText(lo)+' · '+lo.answered+' respuestas</div></div>'+
-      '<div style="'+box+'"><div class="footnote" style="'+lbl+'">Nube · modificada el '+escapeHtml(when)+'</div><div class="body-text">'+summaryText(re)+' · '+re.answered+' respuestas</div></div>'+
-      '<div class="footnote" style="line-height:1.5;"><strong>Combinar</strong> junta lo de ambos sin borrar nada (puede reaparecer algo que hubieras eliminado en uno de los dos). La versión que no elijas se guarda como copia automática en Ajustes.</div>';
-    const footer = '<div style="display:flex; flex-direction:column; gap:10px;">'+
-      '<button type="button" class="btn btn-primary" id="cf-merge">Combinar ambos</button>'+
-      '<button type="button" class="btn btn-secondary" id="cf-cloud">Usar los de la nube</button>'+
-      '<button type="button" class="btn btn-secondary" id="cf-local">Usar los de este dispositivo</button></div>';
-    openModal('<div class="sheet-handle"></div><div class="sheet-header"><div class="title3">Conflicto de sincronización</div></div>', body, footer, {persistent:true});
-    const run = fn=>{ closeModal(); Promise.resolve().then(fn).then(()=>resolve(), e=>{ cloudFail(e); resolve(); }); };
-    document.getElementById('cf-merge').onclick = ()=>run(async()=>{
-      saveSafetyBackup('antes de combinar con la nube');
-      const copy = JSON.parse(JSON.stringify(DATA));
-      mergeIncoming(copy, rem);
-      DATA = copy; save();
-      syncMeta.rev = remote.meta.updatedAt; syncMeta.dirty = true; persistSyncMeta();
-      render();
-      await cloudWrite(remote.meta);
-      cloudSetState('synced');
-      showToast('☁️','Datos combinados', summaryText(summarizeData(DATA)));
-    });
-    document.getElementById('cf-cloud').onclick = ()=>run(async()=>{ cloudApplyRemote(remote); cloudSetState('synced'); });
-    document.getElementById('cf-local').onclick = ()=>run(async()=>{
-      saveSafetyBackup('versión de la nube sustituida', rem);
-      syncMeta.rev = remote.meta.updatedAt; syncMeta.dirty = true; persistSyncMeta();
-      await cloudWrite(remote.meta);
-      cloudSetState('synced');
-      showToast('☁️','Nube actualizada con los datos de este dispositivo','');
-    });
-  });
-}
-function cloudFail(e){
-  const code = (e && e.code) ? e.code : 'unavailable';
-  if(['not_granted','capability_disabled','capability_removed','revoked'].includes(code)){ cloudTeardown(); cloud.db = null; cloudSetState('denied'); return; }
-  if(code==='quota_exceeded'){ cloudSetState('error','La nube está llena: no se pueden guardar más datos.'); return; }
-  if(code==='invalid_argument'){ cloudSetState('error','No se pudieron guardar los datos en la nube.'); return; }
-  cloudSetState('offline');
-  cloud.retryMs = Math.min(cloud.retryMs ? cloud.retryMs*2 : 20000, 300000);
-  clearTimeout(cloud.retry); cloud.retry = setTimeout(()=>cloudSyncNow(), cloud.retryMs);
-}
-// Reconciliación: decide si subir, bajar o preguntar.
-async function cloudSyncNow(){
-  if(!cloud.db || !syncMeta.enabled) return;
-  if(cloud.busy){ cloud.again = true; return; }
-  cloud.busy = true; clearTimeout(cloud.timer); clearTimeout(cloud.deferTimer); clearTimeout(cloud.retry);
-  cloudSetState('syncing');
-  try{
-    const remoteMeta = await cloudReadMeta();
-    const localHas = !isPristine(DATA);
-    const changed = syncMeta.dirty || (syncMeta.rev===null && localHas);          // hay algo local que la nube no tiene
-    if(!remoteMeta){
-      if(localHas) await cloudWrite(null); else { syncMeta.dirty = false; persistSyncMeta(); }
-    } else if(syncMeta.rev===remoteMeta.updatedAt){
-      if(syncMeta.dirty) await cloudWrite(remoteMeta);                              // solo cambió este dispositivo
-    } else {
-      // la nube ha cambiado desde la última vez (o es la primera vez en este dispositivo)
-      if(cloudBusyUI()){ cloud.deferTimer = setTimeout(cloudSyncNow, 5000); cloudSetState('pending'); return; }   // nunca a mitad de una sesión
-      const remote = await cloudReadAll(remoteMeta);
-      if(!localHas || !changed) cloudApplyRemote(remote); else await cloudResolveConflict(remote);
-    }
-    cloud.retryMs = 0;
-    if(cloud.state==='syncing') cloudSetState(syncMeta.dirty ? 'pending' : 'synced');
-  }catch(e){ cloudFail(e); }
-  finally{ cloud.busy = false; if(cloud.again){ cloud.again = false; setTimeout(cloudSyncNow, 0); } }
-}
-function cloudSubscribe(){
-  if(cloud.unsub || !cloud.db) return;
-  try{
-    cloud.unsub = cloudDoc('trainer_meta').onSnapshot(snap=>{
-      if(!snap.exists || snap.hasPendingWrites) return;
-      const m = snap.data();
-      if(!m || m.device===syncMeta.device) return;
-      if(m.updatedAt!==syncMeta.rev) cloudSyncNow();
-    }, ()=>{ cloud.unsub = null; });
-  }catch(e){ cloud.unsub = null; }
-}
-async function cloudInit(){
-  cloudTeardown(); cloud.db = null;
-  if(!syncMeta.enabled){ cloudSetState('off'); return; }
-  cloudSetState('init');
-  let db, uid;
-  try{
-    if(!(window.claude && typeof window.claude.use==='function')){ cloudSetState('unavailable'); return; }
-    const user = await window.claude.use('user');
-    db = await window.claude.use('db');
-    if(!db || !user){ cloudSetState('unavailable'); return; }
-    uid = await user.id();
-    if(!uid){ cloudSetState('unavailable'); return; }
-    db.doc('data/users/'+uid+'/trainer_meta');                  // valida el id como tramo de ruta
-  }catch(e){ cloudSetState('unavailable'); return; }
-  cloud.db = db; cloud.base = 'data/users/'+uid+'/';
-  await cloudSyncNow();
-  cloudSubscribe();
-}
-function cloudEnable(){ syncMeta.enabled = true; persistSyncMeta(); cloudInit(); }
-function cloudDisable(){ syncMeta.enabled = false; persistSyncMeta(); cloudTeardown(); cloud.db = null; cloudSetState('off'); }
-function cloudActive(){ return !!(cloud.db && syncMeta.enabled); }
-document.addEventListener('visibilitychange', ()=>{
-  if(!cloudActive()) return;
-  if(document.visibilityState==='visible') cloudSyncNow();
-  else if(syncMeta.dirty){ clearTimeout(cloud.timer); cloudSyncNow(); }       // al salir de la app, subir lo pendiente ya
-});
-window.addEventListener('online', ()=>{ if(cloudActive()) cloudSyncNow(); });
-
-/* ======================= HELPERS ======================= */
 function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // Mide el ancho real del texto (la fuente no es monoespaciada, así que "ch" no sirve para esto).
 let inlineMeasurerEl = null;
@@ -1222,10 +986,17 @@ function buildUnits(f){
     if(f.topics && !(f.topics.length===1 && f.topics[0]==='all') && !f.topics.includes(b.topicId)) return false;
     if(f.category && f.category!=='all' && topicCategory(topicById(b.topicId))!==f.category) return false;
     return true;
-  }).map(b=>({key:b.id, block:b, items:itemsOfBlock(b), kind:b.kind, topicId:b.topicId})).filter(u=>u.items.length);
+  }).map(b=>{
+    const allItems=itemsOfBlock(b);
+    const wanted=Array.isArray(f.itemIds)?new Set(f.itemIds):null;
+    const items=allItems.filter(e=>(!wanted||wanted.has(e.id))&&(!f.dueOnly||isDue(e)));
+    return {key:b.id,block:b,items,allItems,kind:b.kind,topicId:b.topicId};
+  }).filter(u=>u.items.length);
 }
 function filterLabel(f){
   f = normFilter(f);
+  if(f.dueOnly) return 'Preguntas pendientes';
+  if(Array.isArray(f.itemIds)) return 'Fallos del último examen';
   if(f.blockId){ const b = blockById(f.blockId); return b ? blockTitle(b) : 'Ejercicio'; }
   if(f.kind) return typeLabel(f.kind);
   if(f.topicId && f.topicId!=='all'){ const t = topicById(f.topicId); return t ? t.name : 'Tema'; }
@@ -1294,7 +1065,7 @@ function userLabel(ex, val){
   return String(val);
 }
 function poolWordsFor(u){
-  const answers = u.items.map(i=>i.correctAnswer);
+  const answers = (u.allItems||u.items).map(i=>i.correctAnswer);
   return u.kind==='word_bank' ? answers.concat(u.block.extraWords||[]) : answers;
 }
 function newUnitState(u){
@@ -1616,7 +1387,8 @@ function renderPracticeCovered(){
   let html = '<div class="exercise-wrap">';
   html += '<div class="session-meta"><span class="footnote">Sesión: '+ctx.sessionCorrect+'/'+ctx.sessionTotal+' correctas</span><button class="text-action-btn danger" data-action="practice-stop">'+icon('close',15)+' Terminar</button></div>';
   html += '<div class="empty-state"><div class="es-icon">🎉</div><h3 class="title3">Ya has cubierto todos los ejercicios</h3><p>Has practicado los '+ctx.pool.length+' ejercicios disponibles'+(label!=='Todos los temas'?' de «'+escapeHtml(label)+'»':'')+'. ¿Qué quieres hacer?</p></div>';
-  html += '<button class="btn btn-primary" data-action="practice-continue">'+icon('dumbbell',18)+' Seguir practicando</button>';
+  const remaining=ctx.filter.dueOnly ? buildUnits(ctx.filter).length : true;
+  if(remaining) html += '<button class="btn btn-primary" data-action="practice-continue">'+icon('dumbbell',18)+(ctx.filter.dueOnly?' Repasar lo que queda':' Seguir practicando')+'</button>';
   html += '<button class="btn btn-secondary" style="margin-top:10px;" data-action="practice-finish-session">Finalizar sesión</button>';
   html += '</div>';
   return html;
@@ -1661,14 +1433,17 @@ function buildVocabChips(current, allVocab){
   }
   return shuffleArray([correct].concat(distractors));
 }
-function startVocabPractice(category){
-  if(DATA.vocabulary.length < 5){ showToast('⚠️','Añade al menos 5 palabras para poder practicar vocabulario',''); return; }
-  const pool = category==='all' ? DATA.vocabulary.slice() : DATA.vocabulary.filter(v=>v.category===category);
-  if(pool.length===0){ showToast('⚠️','No hay vocabulario para practicar',''); return; }
+function startVocabPractice(category,dueOnly=false){
+  if(new Set(DATA.vocabulary.map(v=>normalizeStr(v.translationEs)).filter(Boolean)).size < 2){
+    showToast('⚠️','Añade al menos dos traducciones distintas para practicar vocabulario',''); return false;
+  }
+  const pool=DATA.vocabulary.filter(v=>(category==='all'||v.category===category)&&(!dueOnly||isDue(v))&&normalizeStr(v.translationEs));
+  if(!pool.length){ showToast('ℹ️',dueOnly?'No quedan palabras pendientes':'No hay vocabulario para practicar',''); return false; }
+  state.practice=null; state.practiceResult=null; state.vocabPracticeResult=null;
   const first = pickWeighted(pool, exerciseWeight);
   state.screen = 'practice';
   state.vocabPractice = {
-    pool:pool, category:category, current:first, seenIds:new Set([first.id]), allCovered:false,
+    pool:pool, category:category, dueOnly:dueOnly, current:first, seenIds:new Set([first.id]), allCovered:false,
     chips:buildVocabChips(first, DATA.vocabulary), selected:null, checked:false, lastCorrect:false,
     sessionCorrect:0, sessionTotal:0, sessionCurrentStreak:0, sessionBestStreak:0, startTime:Date.now()
   };
@@ -1707,7 +1482,8 @@ function renderVocabCovered(){
   let html = '<div class="exercise-wrap">';
   html += '<div class="session-meta"><span class="footnote">Sesión: '+ctx.sessionCorrect+'/'+ctx.sessionTotal+' correctas</span><button class="text-action-btn danger" data-action="vocab-practice-stop">'+icon('close',15)+' Terminar</button></div>';
   html += '<div class="empty-state"><div class="es-icon">🎉</div><h3 class="title3">Ya has repasado todo el vocabulario</h3><p>Has practicado las '+ctx.pool.length+' palabras disponibles'+(ctx.category!=='all'?' de «'+escapeHtml(ctx.category)+'»':'')+'. ¿Qué quieres hacer?</p></div>';
-  html += '<button class="btn btn-primary" data-action="vocab-continue">'+icon('dumbbell',18)+' Seguir practicando</button>';
+  const remaining=!ctx.dueOnly||DATA.vocabulary.some(v=>(ctx.category==='all'||v.category===ctx.category)&&isDue(v));
+  if(remaining) html += '<button class="btn btn-primary" data-action="vocab-continue">'+icon('dumbbell',18)+(ctx.dueOnly?' Repasar lo que queda':' Seguir practicando')+'</button>';
   html += '<button class="btn btn-secondary" style="margin-top:10px;" data-action="vocab-finish-session">Finalizar sesión</button>';
   html += '</div>';
   return html;
@@ -1770,7 +1546,7 @@ function finishVocabPracticeSession(){
   const ctx = state.vocabPractice;
   if(!ctx){ setScreen('home'); return; }
   state.vocabPracticeResult = {
-    category: ctx.category,
+    category: ctx.category, dueOnly: ctx.dueOnly,
     sessionCorrect: ctx.sessionCorrect, sessionTotal: ctx.sessionTotal, errors: ctx.sessionTotal-ctx.sessionCorrect,
     accuracy: ctx.sessionTotal>0 ? Math.round(ctx.sessionCorrect/ctx.sessionTotal*100) : 0,
     bestStreak: ctx.sessionBestStreak, durationMs: Date.now()-ctx.startTime
@@ -1851,7 +1627,7 @@ function renderExamResult(){
 
   html += '<div style="height:8px;"></div><button class="btn btn-primary" data-action="exam-done">Guardar y volver a Inicio</button>';
   if(missed.length){
-    html += '<button class="btn btn-secondary" style="margin-top:10px;" data-action="retry-missed">'+icon('dumbbell',18)+' Reforzar preguntas falladas</button>';
+    html += '<button class="btn btn-secondary" style="margin-top:10px;" data-action="retry-missed">'+icon('dumbbell',18)+' Repetir mis fallos</button>';
   }
   return html;
 }
@@ -2270,19 +2046,9 @@ function renderSettings(){
   html += '<div class="row-between"><span class="body-text">Sonido de feedback</span><label class="switch"><input type="checkbox" id="sound-toggle" '+(DATA.settings.soundEnabled?'checked':'')+'><span class="switch-track"></span></label></div>';
   html += '</div>';
 
-  html += '<div class="section-label">Sincronización</div><div class="card">';
-  if(cloud.state==='unavailable'){
-    html += '<div class="body-text" style="margin-bottom:4px;">No disponible aquí</div><div class="footnote" style="line-height:1.5;">La copia en la nube necesita abrir la app desde tu cuenta de claude.ai. Mientras tanto tus datos se guardan solo en este dispositivo.</div>';
-  } else {
-    html += '<div class="row-between"><span class="body-text">Guardar en la nube</span><label class="switch"><input type="checkbox" id="cloud-toggle" '+(syncMeta.enabled?'checked':'')+'><span class="switch-track"></span></label></div>';
-    html += '<div style="display:flex; align-items:center; margin-top:10px;"><span id="cloud-dot" class="cloud-dot '+cloud.state+'"></span><span id="cloud-status" class="footnote">'+escapeHtml(cloudStatusText())+'</span></div>';
-    html += '<div class="footnote" style="line-height:1.5; margin-top:8px;">Tus datos se guardan en tu cuenta y se comparten entre tus dispositivos. También se mantienen en este dispositivo.</div>';
-    if(syncMeta.enabled) html += '<button class="btn btn-secondary" data-action="cloud-sync-now" style="margin-top:12px; margin-bottom:0;">'+(cloud.state==='denied'?'Reintentar':'Sincronizar ahora')+'</button>';
-  }
-  html += '</div>';
-
   html += '<div class="section-label">Copia de seguridad</div><div class="card">';
-  html += '<button class="btn btn-secondary" data-action="export-data" style="margin-bottom:10px;">'+icon('download',18)+' Exportar datos</button>';
+  html += '<p class="footnote">Tus datos se guardan en este navegador. Descarga una copia para recuperarlos o llevarlos a otro dispositivo.</p>';
+  html += '<button class="btn btn-secondary" data-action="export-data" style="margin-bottom:10px;">'+icon('download',18)+' Descargar copia JSON</button>';
   html += '<label class="btn btn-secondary" style="margin-bottom:0; display:flex;">'+icon('upload',18)+' Importar datos<input type="file" accept="application/json" id="import-file" style="display:none;"></label>';
   const safety = readSafetyBackup();
   if(safety){
@@ -2296,7 +2062,7 @@ function renderSettings(){
   html += '<button class="btn btn-danger" data-action="reset-all">'+icon('trash',18)+' Restablecer todos los datos</button>';
   html += '</div>';
 
-  html += '<div class="footnote" style="text-align:center; padding:14px 0;">English Trainer · datos guardados en este dispositivo'+(cloud.state==='synced'?' y en tu cuenta':'')+'</div>';
+  html += '<div class="footnote" style="text-align:center; padding:14px 0;">English Trainer · datos guardados en este dispositivo</div>';
   return html;
 }
 
@@ -2620,8 +2386,8 @@ function afterRender(){
   document.querySelectorAll('[data-practice-kind]').forEach(btn=>{ btn.onclick=()=>{ startPracticeSession({kind:btn.getAttribute('data-practice-kind'), category:state.studyCategory}); }; });
   const practiceGlobalBtn = document.querySelector('[data-action="practice-global"]'); if(practiceGlobalBtn) practiceGlobalBtn.onclick=()=>{ startPracticeSession({category:state.studyCategory}); };
   const toggleAchBtn = document.querySelector('[data-action="toggle-achievements"]'); if(toggleAchBtn) toggleAchBtn.onclick=()=>{ state.homeAchievementsCollapsed = !state.homeAchievementsCollapsed; render(); };
-  const reviewExBtn = document.querySelector('[data-action="review-due-exercises"]'); if(reviewExBtn) reviewExBtn.onclick=()=> startPracticeSession({});
-  const reviewVocBtn = document.querySelector('[data-action="review-due-vocab"]'); if(reviewVocBtn) reviewVocBtn.onclick=()=> startVocabPractice('all');
+  const reviewExBtn = document.querySelector('[data-action="review-due-exercises"]'); if(reviewExBtn) reviewExBtn.onclick=()=> startPracticeSession({dueOnly:true});
+  const reviewVocBtn = document.querySelector('[data-action="review-due-vocab"]'); if(reviewVocBtn) reviewVocBtn.onclick=()=> startVocabPractice('all',true);
 
   // exam setup
   document.querySelectorAll('[data-ecat]').forEach(chip=>{
@@ -2682,10 +2448,8 @@ function afterRender(){
   const exportBtn = document.querySelector('[data-action="export-data"]'); if(exportBtn) exportBtn.onclick=exportData;
   const importFile = document.getElementById('import-file'); if(importFile) importFile.onchange=(e)=>{ const f = e.target.files[0]; e.target.value = ''; importData(f); };
   const restoreBtn = document.querySelector('[data-action="restore-safety"]'); if(restoreBtn) restoreBtn.onclick = restoreSafetyBackup;
-  const cloudToggle = document.getElementById('cloud-toggle'); if(cloudToggle) cloudToggle.onchange = ()=>{ if(cloudToggle.checked) cloudEnable(); else cloudDisable(); };
-  const cloudNow = document.querySelector('[data-action="cloud-sync-now"]'); if(cloudNow) cloudNow.onclick = ()=>{ if(cloud.db) cloudSyncNow(); else cloudInit(); };
   const resetBtn = document.querySelector('[data-action="reset-all"]'); if(resetBtn) resetBtn.onclick=()=>{
-    showConfirm('Esto borrará todos tus temas, ejercicios, vocabulario y progreso'+(cloudActive()?', también de la nube':'')+'.', 'Continuar', true).then(ok=>{
+    showConfirm('Esto borrará todos tus temas, ejercicios, vocabulario y progreso.', 'Continuar', true).then(ok=>{
       if(!ok) return;
       showConfirm('¿Seguro? Podrás deshacerlo durante unos segundos, o recuperar la copia automática desde Ajustes.', 'Sí, borrar todo', true).then(ok2=>{
         if(!ok2) return;
@@ -2700,11 +2464,8 @@ function afterRender(){
   // exam result actions
   const examDone = document.querySelector('[data-action="exam-done"]'); if(examDone) examDone.onclick=()=>{ setScreen('home'); };
   const retryMissed = document.querySelector('[data-action="retry-missed"]'); if(retryMissed) retryMissed.onclick=()=>{
-    const missedIds = state.examResult.details.filter(d=>!d.isCorrect).map(d=>d.ex.id);
-    missedIds.forEach(id=>{ const p=DATA.progress[id]; if(p){ p.box=0; p.lastSeen=null; } });
-    save();
-    state.examResult=null;
-    startPracticeSession({});
+    const missedIds=state.examResult.details.filter(d=>!d.isCorrect).map(d=>d.ex.id);
+    startPracticeSession({itemIds:missedIds});
   };
 
   // modal generic
@@ -2880,7 +2641,9 @@ function deleteAchievement(id){
 function startPractice(filter){
   filter = normFilter(filter);
   const units = buildUnits(filter);
-  if(units.length===0){ showToast('⚠️','No hay ejercicios para esta selección',''); return; }
+  if(!units.length){ showToast('ℹ️',filter.dueOnly?'No quedan preguntas pendientes':'No hay ejercicios para esta selección',''); return false; }
+  state.screen='practice'; state.practiceResult=null; state.vocabPractice=null; state.vocabPracticeResult=null;
+  state.exam=null; state.examResult=null;
   const first = pickWeighted(units, unitWeight);
   state.practice = {
     pool:units, filter:filter, current:first, us:newUnitState(first),
@@ -2894,14 +2657,13 @@ function startPractice(filter){
 // primero a la pantalla de Práctica para que startPractice() la renderice correctamente.
 // Arranca una sesión de práctica desde cualquier pantalla (p.ej. Estudio).
 function startPracticeSession(filter){
-  state.screen = 'practice';
-  startPractice(filter);
+  if(startPractice(filter)===false) return;
   window.scrollTo(0,0);
 }
 function wireRunnerEvents(){
   if(state.screen==='practice' && state.vocabPracticeResult){
     const again = document.querySelector('[data-action="vocab-summary-again"]');
-    if(again) again.onclick = ()=>{ const c = state.vocabPracticeResult.category; state.vocabPracticeResult = null; startVocabPractice(c); };
+    if(again) again.onclick = ()=>{ const r=state.vocabPracticeResult; startVocabPractice(r.category, r.dueOnly); };
     const home = document.querySelector('[data-action="vocab-summary-home"]');
     if(home) home.onclick = ()=> setScreen('home');
     return;
@@ -2910,7 +2672,7 @@ function wireRunnerEvents(){
     const stop = document.querySelector('[data-action="vocab-practice-stop"]');
     if(stop) stop.onclick = ()=>{ showConfirm('¿Seguro que quieres terminar?', 'Sí', true, 'No').then(ok=>{ if(ok) finishVocabPracticeSession(); }); };
     if(state.vocabPractice.allCovered){
-      const cont = document.querySelector('[data-action="vocab-continue"]'); if(cont) cont.onclick = ()=> continueVocabRound();
+      const cont = document.querySelector('[data-action="vocab-continue"]'); if(cont) cont.onclick = ()=> state.vocabPractice.dueOnly ? startVocabPractice(state.vocabPractice.category,true) : continueVocabRound();
       const fin = document.querySelector('[data-action="vocab-finish-session"]'); if(fin) fin.onclick = ()=> finishVocabPracticeSession();
       return;
     }
@@ -2924,7 +2686,6 @@ function wireRunnerEvents(){
     const again = document.querySelector('[data-action="practice-summary-again"]');
     if(again) again.onclick = ()=>{
       const f = state.practiceResult.filter;
-      state.practiceResult = null;
       startPractice(f);
     };
     const home = document.querySelector('[data-action="practice-summary-home"]');
@@ -2941,7 +2702,7 @@ function wireRunnerEvents(){
       showConfirm('¿Seguro que quieres terminar?', 'Sí', true, 'No').then(ok=>{ if(ok) finishPracticeSession(); });
     });
     if(state.practice.allCovered){
-      on('[data-action="practice-continue"]', ()=> continuePracticeRound());
+      on('[data-action="practice-continue"]', ()=> state.practice.filter.dueOnly ? startPractice(state.practice.filter) : continuePracticeRound());
       on('[data-action="practice-finish-session"]', ()=> finishPracticeSession());
       return;
     }
@@ -3153,7 +2914,6 @@ function finishExam(){
   const percentage = Math.round(correctCount/details.length*100);
   const record = {id:uid(), date:Date.now(), score:correctCount, total:details.length, percentage:percentage, byTopic:byTopic, durationSec:Math.round((Date.now()-ctx.startTime)/1000)};
   DATA.examHistory.push(record);
-  if(DATA.examHistory.length>50) DATA.examHistory = DATA.examHistory.slice(-50);
   save();
   checkAchievements();
   state.examResult = {correctCount:correctCount, total:details.length, percentage:percentage, byTopic:byTopic, details:details};
@@ -3163,30 +2923,25 @@ function finishExam(){
 }
 
 /* ======================= EXPORT / IMPORT ======================= */
-let downloadsCap = null;
-async function initDownloads(){
-  try{
-    if(window.claude && window.claude.use){
-      downloadsCap = await window.claude.use('downloads');
-    }
-  }catch(e){ downloadsCap = null; }
-}
-async function exportData(){
+function exportData(){
   const json = JSON.stringify(DATA, null, 2);
   const filename = 'english-trainer-backup-'+todayStr()+'.json';
-  if(downloadsCap){
-    try{
-      await downloadsCap.save({filename, data: json});
-      showToast('⬇️','Copia de seguridad guardada', filename);
-      return;
-    }catch(e){
-      if(e && e.code==='declined') return;        // el usuario ha dicho que no: no se insiste ni se abre nada más
-    }
+  let url, link;
+  try{
+    url = URL.createObjectURL(new Blob([json], {type:'application/json'}));
+    link = document.createElement('a');
+    link.href=url; link.download=filename;
+    if(!('download' in link)) throw new Error('descarga no disponible');
+    document.body.appendChild(link);
+    link.click();
+    showToast('⬇️','Copia preparada','Comprueba Descargas o Archivos: '+filename);
+  }catch(e){
+    openModal(modalHeader('Copia de seguridad'),
+      '<p class="footnote">Si la descarga no está disponible, copia estos datos y guárdalos como un archivo .json.</p><textarea class="textarea" style="min-height:220px;" onclick="this.select()" readonly>'+escapeHtml(json)+'</textarea>');
+  }finally{
+    link?.remove();
+    if(url) setTimeout(()=> URL.revokeObjectURL(url),60000);
   }
-  openModal(
-    modalHeader('Copia de seguridad'),
-    '<div class="footnote" style="margin-bottom:8px;">No se pudo iniciar la descarga automática. Copia este texto y guárdalo en un archivo .json:</div><textarea class="textarea" style="min-height:220px;" onclick="this.select()" readonly>'+escapeHtml(json)+'</textarea>'
-  );
 }
 function importData(file){
   if(!file) return;
@@ -3214,11 +2969,11 @@ function openImportSheet(name, inc){
   const box = 'background:var(--bg-secondary); border-radius:12px; padding:12px; margin-bottom:10px;';
   const body =
     '<div class="body-text" style="margin-bottom:10px;">Archivo: <strong>'+escapeHtml(name)+'</strong></div>'+
-    '<div style="'+box+'"><div class="footnote" style="font-weight:700; text-transform:uppercase; letter-spacing:.03em;">El archivo contiene</div><div class="body-text">'+summaryText(sm)+(own?' · '+own+' logro'+(own===1?'':'s')+' propio'+(own===1?'':'s'):'')+'</div></div>'+
+    '<div style="'+box+'"><div class="footnote" style="font-weight:700; text-transform:uppercase; letter-spacing:.03em;">El archivo contiene</div><div class="body-text">'+summaryText(sm)+' · '+sm.exams+' exámenes'+(own?' · '+own+' logro'+(own===1?'':'s')+' propio'+(own===1?'':'s'):'')+'</div></div>'+
     '<div style="'+box+'"><div class="footnote" style="font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Ahora tienes</div><div class="body-text">'+summaryText(cur)+'</div></div>'+
-    '<div class="footnote" style="line-height:1.5;"><strong>Añadir</strong> suma lo nuevo y conserva todo lo que ya tienes (lo que ya existe no se duplica). <strong>Reemplazar</strong> borra tus datos actuales y deja solo los del archivo.</div>';
+    '<div class="footnote" style="line-height:1.5;"><strong>Combinar</strong> añade contenido y exámenes sin duplicarlos. Para preguntas o palabras ya presentes conserva el registro con más intentos (el más reciente en caso de empate), sin sumar intentos que podrían estar repetidos. <strong>Reemplazar</strong> borra tus datos actuales y deja solo los del archivo.</div>';
   const footer = '<div style="display:flex; flex-direction:column; gap:10px;">'+
-    '<button type="button" class="btn btn-primary" id="imp-merge">Añadir a mi contenido</button>'+
+    '<button type="button" class="btn btn-primary" id="imp-merge">Combinar con mis datos</button>'+
     '<button type="button" class="btn btn-danger" id="imp-replace">Reemplazar todo</button>'+
     '<button type="button" class="btn btn-secondary" id="imp-cancel">Cancelar</button></div>';
   openModal(modalHeader('Importar datos'), body, footer);
@@ -3227,7 +2982,7 @@ function openImportSheet(name, inc){
     closeModal();
     const copy = JSON.parse(JSON.stringify(DATA));
     const rep = mergeIncoming(copy, inc);
-    const added = rep.topics+rep.blocks+rep.exercises+rep.words+rep.achievements;
+    const added = rep.topics+rep.blocks+rep.exercises+rep.words+rep.achievements+rep.progress+rep.exams+(rep.statsChanged?1:0);
     if(!added){ showToast('ℹ️','Sin novedades','Todo lo del archivo ya estaba en tu app'); return; }
     const before = JSON.stringify(DATA);
     saveSafetyBackup('antes de importar');
@@ -3236,6 +2991,9 @@ function openImportSheet(name, inc){
     if(rep.topics) parts.push(rep.topics+' tema'+(rep.topics===1?'':'s'));
     if(rep.exercises) parts.push(rep.exercises+' pregunta'+(rep.exercises===1?'':'s'));
     if(rep.words) parts.push(rep.words+' palabra'+(rep.words===1?'':'s'));
+    if(rep.exams) parts.push(rep.exams+' examen'+(rep.exams===1?'':'es'));
+    if(rep.progress) parts.push(rep.progress+' registros de progreso actualizados');
+    if(rep.statsChanged) parts.push('estadísticas actualizadas');
     if(rep.achievements) parts.push(rep.achievements+' logro'+(rep.achievements===1?'':'s'));
     const skipped = rep.skippedBlocks+rep.skippedWords;
     offerUndo('Contenido añadido', parts.join(' · ')+(skipped?' (ya existían: '+skipped+')':''), ()=>{ DATA = normalizeData(JSON.parse(before)); });
@@ -3256,7 +3014,7 @@ function mergeIncoming(d, inc){
   const rep = {topics:0, blocks:0, exercises:0, words:0, achievements:0, skippedBlocks:0, skippedWords:0, renamed:0};
   const topicIds = new Set(d.topics.map(t=>t.id)), blockIds = new Set(d.blocks.map(b=>b.id)), exIds = new Set(d.exercises.map(e=>e.id));
   const vocIds = new Set(d.vocabulary.map(v=>v.id)), achIds = new Set(d.achievements.map(a=>a.id));
-  const topicMap = {};                                                   // id del archivo -> id aquí
+  const topicMap = Object.create(null);                                                   // id del archivo -> id aquí
   inc.topics.forEach(t=>{
     if(topicIds.has(t.id)){ topicMap[t.id] = t.id; return; }             // mismo tema: se conserva el tuyo
     const cat = t.category||'grammar';
@@ -3270,9 +3028,13 @@ function mergeIncoming(d, inc){
     }
     d.topics.push(copy); topicIds.add(copy.id); topicMap[t.id] = copy.id; rep.topics++;
   });
-  const addedBlock = {};                                                 // id de bloque añadido -> id de su tema
+  const addedBlock = Object.create(null);                                                 // id de bloque añadido -> id de su tema
   inc.blocks.forEach(b=>{
-    if(blockIds.has(b.id)){ rep.skippedBlocks++; return; }               // el bloque ya existe: no se duplica ni se mezcla
+    if(blockIds.has(b.id)){
+      const retained=d.blocks.find(x=>x.id===b.id);
+      if(retained.kind===b.kind) addedBlock[b.id]=retained.topicId;
+      rep.skippedBlocks++; return;
+    }
     const tid = topicMap[b.topicId] || (topicIds.has(b.topicId) ? b.topicId : null);
     if(!tid) return;
     d.blocks.push(Object.assign({}, b, {topicId:tid})); blockIds.add(b.id); addedBlock[b.id] = tid; rep.blocks++;
@@ -3280,14 +3042,14 @@ function mergeIncoming(d, inc){
   inc.exercises.forEach(e=>{
     if(!addedBlock[e.blockId] || exIds.has(e.id)) return;
     d.exercises.push(Object.assign({}, e, {topicId:addedBlock[e.blockId]})); exIds.add(e.id); rep.exercises++;
-    if(inc.progress && inc.progress[e.id]) d.progress[e.id] = Object.assign({}, inc.progress[e.id]);
   });
-  const terms = new Set(d.vocabulary.map(v=>(v.term||'').trim().toLowerCase()));
+  const terms = new Map(d.vocabulary.map(v=>[normalizeStr(v.term)+'|'+normalizeStr(v.translationEs),v]));
+  const wordMap=new Map();
   inc.vocabulary.forEach(v=>{
-    const k = (v.term||'').trim().toLowerCase();
-    if(vocIds.has(v.id) || terms.has(k)){ rep.skippedWords++; return; }  // misma palabra: no se duplica
-    d.vocabulary.push(Object.assign({}, v)); vocIds.add(v.id); terms.add(k); rep.words++;
-    if(inc.progress && inc.progress[v.id]) d.progress[v.id] = Object.assign({}, inc.progress[v.id]);
+    const key=normalizeStr(v.term)+'|'+normalizeStr(v.translationEs);
+    const same=vocIds.has(v.id)?d.vocabulary.find(x=>x.id===v.id):terms.get(key);
+    if(same){ rep.skippedWords++; wordMap.set(v.id,same.id); return; }
+    d.vocabulary.push(Object.assign({},v)); vocIds.add(v.id); terms.set(key,v); wordMap.set(v.id,v.id); rep.words++;
   });
   inc.achievements.forEach(a=>{
     if(achIds.has(a.id)) return;
@@ -3299,9 +3061,57 @@ function mergeIncoming(d, inc){
     }
     d.achievements.push(copy); achIds.add(copy.id); rep.achievements++;
   });
+  rep.progress=0; rep.exams=0;
+  let changed=false;
+  const max=(a,b)=>Math.max(Number(a)||0,Number(b)||0);
+  const mergeProgress=(from,to)=>{
+    const incoming=inc.progress?.[from], local=d.progress[to];
+    if(!incoming||!Number.isInteger(incoming.attempts)||incoming.attempts<1) return;
+    if(!local||incoming.attempts>local.attempts||
+      (incoming.attempts===local.attempts&&(Number(incoming.lastSeen)||0)>(Number(local.lastSeen)||0))){
+      d.progress[to]=Object.assign({},incoming); rep.progress++;
+    }
+  };
+  inc.exercises.forEach(e=>{ if(exIds.has(e.id)&&d.exercises.some(q=>q.id===e.id&&q.type===e.type)) mergeProgress(e.id,e.id); });
+  wordMap.forEach((to,from)=>mergeProgress(from,to));
+  const examIds=new Set(d.examHistory.map(x=>x?.id).filter(Boolean));
+  inc.examHistory.forEach(ex=>{
+    if(!ex?.id||examIds.has(ex.id)) return;
+    d.examHistory.push(ex); examIds.add(ex.id); rep.exams++;
+  });
+  if(rep.exams) d.examHistory.sort((a,b)=>(Number(a?.date)||0)-(Number(b?.date)||0));
+  const validIds=new Set([...exIds,...vocIds]);
+  const progress=Object.entries(d.progress).filter(([id,p])=>validIds.has(id)&&p);
+  const answered=progress.reduce((n,[,p])=>n+max(0,p.attempts),0);
+  const correct=progress.reduce((n,[,p])=>n+max(0,p.correct),0);
+  for(const [key,floor] of [['totalAnswered',answered],['totalCorrect',correct],['bestCorrectStreak',0]]){
+    const value=max(floor,max(d.totalStats[key],inc.totalStats[key]));
+    if(value!==d.totalStats[key]){ d.totalStats[key]=value; changed=true; }
+  }
+  const dates=[...new Set([...d.streak.activeDates,...inc.streak.activeDates,
+    d.streak.lastActiveDate,inc.streak.lastActiveDate])].filter(x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)).sort();
+  if(dates.length){
+    let current=0, longest=max(d.streak.longest,inc.streak.longest), previous=null;
+    for(const day of dates){
+      current=previous&&daysBetween(previous,day)===1?current+1:1;
+      longest=Math.max(longest,current); previous=day;
+    }
+    if(previous===d.streak.lastActiveDate) current=max(current,d.streak.current);
+    if(previous===inc.streak.lastActiveDate) current=max(current,inc.streak.current);
+    const next={current,longest:Math.max(current,longest),lastActiveDate:previous,activeDates:dates.slice(-120)};
+    if(JSON.stringify(next)!==JSON.stringify(d.streak)){ d.streak=next; changed=true; }
+  }
+  const records=[...new Set([...d.unlockedAchievementIds,...inc.unlockedAchievementIds])];
+  if(records.length!==d.unlockedAchievementIds.length){ d.unlockedAchievementIds=records; changed=true; }
+  // Neither backups nor today's counts can identify overlapping individual attempts.
+  if(inc.dailyProgress.date&&(inc.dailyProgress.date>d.dailyProgress.date||!d.dailyProgress.date||
+      (inc.dailyProgress.date===d.dailyProgress.date&&inc.dailyProgress.count>d.dailyProgress.count))){
+    d.dailyProgress={...inc.dailyProgress}; changed=true;
+  }
+  rep.statsChanged=changed;
   return rep;
 }
-// Recupera la copia automática (la versión anterior a la última importación/restablecimiento)
+// Recupera la copia automática (la versión anterior a la última importación/restablecimiento).
 function restoreSafetyBackup(){
   const b = readSafetyBackup(); if(!b) return;
   const when = new Date(b.date).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -3364,9 +3174,7 @@ window.addEventListener('scroll', function(){
 // iOS Safari ignora user-scalable=no: se cancelan además sus gestos de pellizco (y el multitoque en versiones antiguas).
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t, e=>e.preventDefault(), {passive:false}));
 document.addEventListener('touchmove', e=>{ if(e.touches && e.touches.length>1) e.preventDefault(); }, {passive:false});
-initDownloads();
 render();
-cloudInit();
 
 })();
 </script>
