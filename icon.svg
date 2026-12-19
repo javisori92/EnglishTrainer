@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>English Trainer: un libro abierto y una ruta ascendente</title>
+  <defs>
+    <linearGradient id="sky" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#3437C8"/><stop offset="1" stop-color="#071945"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" x2="0.8" y1="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#DDEAFF"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h512v512H0z"/>
+  <circle cx="256" cy="254" r="173" fill="#546FF0" opacity=".17"/>
+  <path fill="#061339" opacity=".4" d="M114 172c54-21 103-13 142 18 42-31 93-39 141-18v160c-52-15-99-6-141 28-42-34-91-43-142-28z" transform="translate(0 11)"/>
+  <path fill="url(#page)" d="M114 160c54-18 101-9 142 25 41-34 90-43 142-25v170c-55-15-100-5-142 31-42-36-89-46-142-31z"/>
+  <path d="M256 188v166" fill="none" stroke="#7186D7" stroke-width="8" stroke-linecap="round"/>
+  <path d="M146 207q36-5 72 16M146 246q36-5 72 15M146 285q32-4 60 9" fill="none" stroke="#8FA9ED" stroke-width="8" stroke-linecap="round"/>
+  <path d="M281 294h24v-34h27v-35h30" fill="none" stroke="#2548B7" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="362" cy="225" r="12" fill="#D6F76D" stroke="#2548B7" stroke-width="4"/>
+</svg>
