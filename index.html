@@ -2190,7 +2190,7 @@ const KIND_FORMAT = {
   fill_blank:{hint:'Una pregunta por línea: frase con ___ | respuesta. Si hay varias respuestas válidas, sepáralas con comas.', ph:"She ___ a teacher. | is\nWe ___ at the park now. | aren't, are not\n___ you from Spain? | Are"},
   translation:{hint:'Una pregunta por línea: enunciado | respuesta. Varias respuestas válidas separadas por comas.', ph:"(The weather / very cold today) | The weather is very cold today.\n(My parents / not at home) | My parents aren't at home."},
   true_false:{hint:'Una afirmación por línea: afirmación | verdadero (o falso).', ph:"The motherboard stores data permanently. | falso\nThe RAM is temporary memory. | verdadero"},
-  multiple_choice:{hint:'Separa cada pregunta con una línea en blanco. Primera línea = pregunta; las siguientes = opciones. Marca la correcta con * al principio.', ph:"What is the brain of the computer?\nRAM\n*CPU\nHard drive\n\nWhich device is an input device?\nMonitor\n*Keyboard\nSpeaker"},
+  multiple_choice:{hint:'Separa cada pregunta con una línea en blanco. Primera línea = pregunta; las siguientes = opciones. Marca exactamente una opción con * al principio.', ph:"What is the brain of the computer?\nRAM\n*CPU\nHard drive\n\nWhich device is an input device?\nMonitor\n*Keyboard\nSpeaker"},
   matching:{hint:'Una pareja por línea: palabra | definición o traducción. Arrastrarás cada palabra sobre su significado.', ph:"Laptop | A portable computer you can carry with you\nTablet | A flat portable device with a touchscreen"},
   word_bank:{hint:'Una frase por línea: frase con ___ | palabra correcta. El banco se forma con las palabras correctas (más los distractores opcionales).', ph:"The ___ is the brain of the computer. | CPU\nThe ___ stores your files permanently. | hard drive"},
   reorder:{hint:'Una frase por línea, escrita en el orden correcto (se mostrará desordenada para que el usuario la reconstruya).', ph:"They always work on Saturdays.\nShe sometimes reads books in the evening."}
@@ -2204,12 +2204,15 @@ function parseBlockItems(kind, text){
     raw.split(/\n\s*\n/).forEach((chunk,ci)=>{
       const lines = chunk.split('\n').map(l=>l.trim()).filter(Boolean);
       if(lines.length<3){ errors.push('Pregunta '+(ci+1)+': necesita enunciado y al menos 2 opciones'); return; }
-      const opts = []; let correct = -1;
-      lines.slice(1).forEach(l=>{
-        if(l.charAt(0)==='*'){ correct = opts.length; opts.push(l.slice(1).trim()); } else { opts.push(l); }
-      });
-      if(correct<0){ errors.push('Pregunta '+(ci+1)+': marca la opción correcta con *'); return; }
-      items.push({type:'multiple_choice', prompt:lines[0], options:opts, correctIndex:correct});
+      const label = 'Pregunta '+(ci+1)+': ';
+      const choices = lines.slice(1).map(l=>({marked:l.startsWith('*'), text:l.startsWith('*')?l.slice(1).trim():l}));
+      const marked = choices.filter(o=>o.marked);
+      if(choices.some(o=>!o.text)){ errors.push(label+'escribe el texto de todas las opciones.'); return; }
+      if(marked.length!==1){
+        errors.push(label+(marked.length?'hay varias respuestas marcadas. Deja un solo * al inicio de la correcta.':'marca una única respuesta correcta con * al inicio.'));
+        return;
+      }
+      items.push({type:'multiple_choice', prompt:lines[0], options:choices.map(o=>o.text), correctIndex:choices.findIndex(o=>o.marked)});
     });
     return {items:items, errors:errors};
   }
@@ -2232,7 +2235,10 @@ function parseBlockItems(kind, text){
       else if(['falso','false','f'].includes(v)) items.push({type:kind, prompt:left, correctBool:false});
       else errors.push('Línea '+(li+1)+': escribe verdadero o falso');
     } else if(kind==='fill_blank' || kind==='translation'){
-      items.push({type:kind, prompt:left, acceptedAnswers:right.split(',').map(s=>s.trim()).filter(Boolean)});
+      if(kind==='fill_blank'&&!/_{2,}/.test(left)){ errors.push('Línea '+(li+1)+': coloca ___ donde deba ir el hueco.'); return; }
+      const acceptedAnswers=right.split(',').map(s=>s.trim()).filter(s=>normalizeStr(s));
+      if(!acceptedAnswers.length){ errors.push('Línea '+(li+1)+': escribe al menos una respuesta válida después de |.'); return; }
+      items.push({type:kind, prompt:left, acceptedAnswers});
     } else if(kind==='word_bank'){
       if(!/_{2,}/.test(left)){ errors.push('Línea '+(li+1)+': la frase necesita ___ para el hueco'); return; }
       items.push({type:kind, prompt:left, correctAnswer:right});
@@ -2260,8 +2266,9 @@ function serializeItems(kind, items){
 function updateBlockCount(){
   const kindSel = document.getElementById('m-blk-kind'), ta = document.getElementById('m-blk-items'), el = document.getElementById('m-blk-count');
   if(!kindSel || !ta || !el) return;
-  if(!ta.value.trim()){ el.textContent = '0 preguntas'; el.style.color = 'var(--text-tertiary)'; return; }
+  if(!ta.value.trim()){ ta.removeAttribute('aria-invalid'); el.textContent = '0 preguntas'; el.style.color = 'var(--text-tertiary)'; return; }
   const r = parseBlockItems(kindSel.value, ta.value);
+  ta.setAttribute('aria-invalid',r.errors.length?'true':'false');
   el.textContent = r.items.length+' pregunta'+(r.items.length===1?'':'s')+(r.errors.length ? ' · '+r.errors[0] : '');
   el.style.color = r.errors.length ? 'var(--danger)' : 'var(--success)';
 }
@@ -2274,7 +2281,7 @@ function openBlockModal(id){
   let body = '<div class="field"><label>Tema</label><select class="select" id="m-blk-topic">' + DATA.topics.map(t=>'<option value="'+t.id+'" '+((b ? b.topicId===t.id : state.contentFilterTopic===t.id)?'selected':'')+'>'+escapeHtml(t.name)+'</option>').join('') + '</select></div>';
   body += '<div class="field"><label>Tipo de ejercicio</label><select class="select" id="m-blk-kind">' + Object.keys(KIND_META).map(k=>'<option value="'+k+'" '+(k===kind?'selected':'')+'>'+typeLabel(k)+'</option>').join('') + '</select></div>';
   body += '<div class="field"><label>Enunciado del ejercicio</label><input type="text" class="input" id="m-blk-title" value="'+escapeHtml(b?b.title:'')+'" placeholder="Completa los huecos con el verbo To Be"></div>';
-  body += '<div class="field"><label>Preguntas</label><textarea class="textarea code-area" id="m-blk-items" spellcheck="false" autocapitalize="off" placeholder="'+escapeHtml(KIND_FORMAT[kind].ph)+'">'+escapeHtml(serializeItems(kind, items))+'</textarea><div class="hint-text" id="m-blk-format">'+escapeHtml(KIND_FORMAT[kind].hint)+'</div><div class="hint-text" id="m-blk-count" style="font-weight:700;"></div></div>';
+  body += '<div class="field"><label>Preguntas</label><textarea class="textarea code-area" id="m-blk-items" aria-describedby="m-blk-format m-blk-count" spellcheck="false" autocapitalize="off" placeholder="'+escapeHtml(KIND_FORMAT[kind].ph)+'">'+escapeHtml(serializeItems(kind, items))+'</textarea><div class="hint-text" id="m-blk-format">'+escapeHtml(KIND_FORMAT[kind].hint)+'</div><div class="hint-text" id="m-blk-count" style="font-weight:700;"></div></div>';
   body += '<div class="field" id="m-blk-extra-field" style="'+(kind==='word_bank'?'':'display:none;')+'"><label>Palabras extra del banco (distractores, opcional)</label><input type="text" class="input" id="m-blk-extra" value="'+escapeHtml(((b&&b.extraWords)||[]).join(', '))+'" placeholder="motherboard, cable"></div>';
   body += '<div class="field"><label>Pista (opcional)</label><input type="text" class="input" id="m-blk-hint" value="'+escapeHtml(b?b.hint||'':'')+'" placeholder="Consejo para resolver el ejercicio"></div>';
   body += '<div class="field"><label>Explicación (se muestra al comprobar)</label><textarea class="textarea" id="m-blk-explanation" placeholder="Por qué son correctas estas respuestas...">'+escapeHtml(b?b.explanation||'':'')+'</textarea></div>';
